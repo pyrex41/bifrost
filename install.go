@@ -54,14 +54,11 @@ func launcherKernelMatches(cfg Adapter, bin string) bool {
 // A first boot can compile the kernel.
 const kernelProbeTimeout = 3 * time.Minute
 
-// mustCheckKernel reports whether install verifies the launcher's kernel:
-// always for shen-lua, whose old rocks sit on PATH, and for any full port when
-// SHEN_KERNEL asks for one.
-func mustCheckKernel(name string, cfg Adapter) bool {
-	if cfg.Kernel == "" || strings.HasPrefix(cfg.Kernel, "bounded-") {
-		return false
-	}
-	return name == "shen-lua" || os.Getenv(kernelEnv) != ""
+// mustCheckKernel reports whether install verifies the launcher's kernel. A
+// launcher built from an earlier release must not count as installed. The
+// bounded target has no eval to ask.
+func mustCheckKernel(cfg Adapter) bool {
+	return cfg.Kernel != "" && !strings.HasPrefix(cfg.Kernel, "bounded-")
 }
 
 // cmdInstall installs a port via a legacy mutable backend. Reproducible use
@@ -91,7 +88,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 		return 2
 	}
 	if existing := a.resolveBin(name, cfg); existing != "" && !*force {
-		current := !mustCheckKernel(name, cfg) || launcherKernelMatches(cfg, existing)
+		current := !mustCheckKernel(cfg) || launcherKernelMatches(cfg, existing)
 		if current {
 			fmt.Printf("%s is already installed (%s). Use --force to reinstall.\n", name, existing)
 			return 0
@@ -173,7 +170,8 @@ func cmdInstall(rest []string, a *Adapters) int {
 		fmt.Fprintf(os.Stderr, "bifrost: %s installed but launcher still not found; set $%s to its path.\n", name, env)
 		return 1
 	}
-	if mustCheckKernel(name, cfg) && !launcherKernelMatches(cfg, installed) {
+	held := meth == "git-build" || name == "shen-lua" || os.Getenv(kernelEnv) != ""
+	if held && mustCheckKernel(cfg) && !launcherKernelMatches(cfg, installed) {
 		fmt.Fprintf(os.Stderr, "bifrost: %s installed at %s but does not report kernel %s; set $%s to the current launcher.\n", name, installed, cfg.Kernel, cfg.Env)
 		return 1
 	}

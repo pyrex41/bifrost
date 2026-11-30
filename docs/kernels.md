@@ -28,9 +28,12 @@ An adapter without the selected kernel is skipped, with the reason.
 Some ports compile the kernel in (shen-go, shen-cl, shen-erl, shen-rust, shen-c,
 ShenScript, shen-jit): after switching, reinstall with `--force`, or point the
 port's `BIFROST_*` variable at a build of the other kernel. The others
-(shen-lua, shen-julia, shen-swift, shen-truffle) choose at run time. With
-`SHEN_KERNEL` set, `bifrost install` checks the launcher's kernel. Without it,
-the matrix's version cases report a build on another kernel.
+(shen-lua, shen-julia, shen-swift, shen-truffle) choose at run time.
+
+`bifrost install` asks an existing launcher for its kernel: one on another
+kernel, such as an earlier release, is rebuilt at the adapter's pin. A port
+without a pin is built from the checkout as it stands, so update that checkout
+if install then reports the wrong kernel.
 
 ## In `adapters.json`
 

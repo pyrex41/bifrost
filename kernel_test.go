@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -101,5 +103,55 @@ func TestLauncherKernelMatchesReadsTheLastLine(t *testing.T) {
 	cfg.Kernel = "43.7"
 	if launcherKernelMatches(cfg, bin) {
 		t.Fatal("a 43.4 launcher passed as 43.7")
+	}
+}
+
+// An earlier release already on disk is not "installed": install moves it to
+// the adapter's pin and builds that.
+func TestInstallReplacesALauncherOnAnOlderKernel(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX launcher scripts")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	tmp := t.TempDir()
+	src := filepath.Join(tmp, "src")
+	launcher := filepath.Join(src, "bin", "shen")
+	if err := os.MkdirAll(filepath.Dir(launcher), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	release := func(kernel string) string {
+		if err := os.WriteFile(launcher, []byte("#!/bin/sh\necho "+kernel+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, src, "add", "bin/shen")
+		gitRun(t, src, "commit", "-q", "-m", kernel)
+		return gitRun(t, src, "rev-parse", "HEAD")
+	}
+	gitRun(t, src, "init", "-q", "-b", "main")
+	release("43.4")
+	clone := filepath.Join(tmp, "shen-go")
+	gitRun(t, tmp, "clone", "-q", src, clone)
+	pin := release("43.7")
+	built := filepath.Join(clone, "bin", "shen")
+	cfg := Adapter{
+		DefaultPaths: []string{built}, Kernel: "43.7", Eval: []string{"{bin}", "eval", "-e", "{expr}"},
+		Build:   &BuildRecipe{Cwd: clone, Argv: []string{"git", "--version"}},
+		Install: &InstallSpec{Method: "git-build", Git: src, Ref: pin, Needs: []string{"git"}},
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapters{raw: map[string]json.RawMessage{"shen-go": raw}, baseDir: tmp}
+	if code := cmdInstall([]string{"shen-go"}, a); code != 0 {
+		t.Fatalf("install exit = %d", code)
+	}
+	if got := gitRun(t, clone, "rev-parse", "HEAD"); got != pin {
+		t.Fatalf("clone at %s, want the pin %s", got, pin)
+	}
+	if !launcherKernelMatches(cfg, built) {
+		t.Fatal("launcher still on the older kernel")
 	}
 }
