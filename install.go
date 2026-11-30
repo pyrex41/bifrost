@@ -46,7 +46,9 @@ func launcherKernelMatches(cfg Adapter, bin string) bool {
 	cfg.Eval = eval
 	argv := buildArgv(Impl{Cfg: cfg, Bin: bin}, aCase{Mode: "eval", Expr: "(version)"}, "")
 	probe := runInvocation(argv, kernelProbeTimeout, false, "")
-	return probe.Rc == 0 && !probe.Timeout && strings.Trim(normalize(probe.Out, nil), `"`) == cfg.Kernel
+	// The version is the last line: a first boot may report compiling first.
+	lines := strings.Split(normalize(probe.Out, nil), "\n")
+	return probe.Rc == 0 && !probe.Timeout && strings.Trim(lines[len(lines)-1], `" `) == cfg.Kernel
 }
 
 // A first boot can compile the kernel.

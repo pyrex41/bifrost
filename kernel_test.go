@@ -1,7 +1,10 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -77,5 +80,26 @@ func TestUnsupportedKernelIsSkippedNotCompared(t *testing.T) {
 	available, skipped := a.discover(map[string]bool{"shen-scheme": true})
 	if len(available) != 0 || !strings.HasPrefix(skipped["shen-scheme"], "does not support SHEN_KERNEL=43.7") {
 		t.Fatalf("available = %v, skipped = %v", available, skipped)
+	}
+}
+
+// A first boot may print build messages before the version, and a build for
+// another kernel must not pass for the one asked for.
+func TestLauncherKernelMatchesReadsTheLastLine(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX launcher scripts")
+	}
+	bin := filepath.Join(t.TempDir(), "shen")
+	script := "#!/bin/sh\necho 'Precompiling packages...' >&2\necho '\"43.4\"'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Adapter{Eval: []string{"{bin}", "eval", "-e", "{expr}"}, Kernel: "43.4"}
+	if !launcherKernelMatches(cfg, bin) {
+		t.Fatal("a 43.4 launcher with build messages was refused")
+	}
+	cfg.Kernel = "43.7"
+	if launcherKernelMatches(cfg, bin) {
+		t.Fatal("a 43.4 launcher passed as 43.7")
 	}
 }
