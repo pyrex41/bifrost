@@ -33,5 +33,16 @@ The first 43.4 run reported the shen-julia install as failed: the kernel check
 read compile messages along with the version. It now reads the last line, and a
 fresh clone then installed.
 
-Not run: shen-scheme (no 43.7, not built), `--shake`, Linux and Windows (CI
-covers the unit tests, Shen/JIT and shen-c there).
+Not run in this round: shen-scheme, `--shake`, Linux and Windows (CI covers the
+unit tests, Shen/JIT and shen-c there).
+
+## shen-scheme, added later
+
+shen-scheme pinned at `0772e25` (pyrex41/shen-scheme#15: upstream 0.55 with
+`SHEN_KERNEL`), installed through `bifrost install` on macOS arm64, then moved to
+43.4 and rebuilt by the same command.
+
+| check | 43.7 | 43.4 |
+|---|---|---|
+| corpus, shen-scheme only | 81 pass, 1 known divergence, 0 fail | same |
+| Yggdrasil stage 1 against Shen/JIT | byte-identical | byte-identical |

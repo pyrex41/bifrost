@@ -275,15 +275,17 @@
     "repl":    ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": { "43.4": {} },
     "install": {
       "method": "git-build",
       "package": "shen-scheme",
       "git": "https://github.com/pyrex41/shen-scheme",
+      "ref": "0772e251e03bfbd8e5fb5ac34a6721cd2e3b2c7e",
       "needs": ["git", "make", "cc", "curl", "tar"]
     },
-    "_install_note": "git-build uses the maintained pyrex41 fork: upstream master plus its EOF and hush fixes, on ShenOSKernel 43.4 with stdin EOF exit and stdout-only hush fixes. The build fetches the checksummed kernel, fetches a bootstrap binary, precompiles the kernel, then builds Chez 10.3.0 and the native launcher. Historical upstream 0.50 binaries and Homebrew packages do not provide this kernel.",
-    "_note": "Chez Scheme port by tizoc (Bruno Deferrari), 0.54 on ShenOSKernel 43.4. There is no shen.boot any more: the launcher loads petite.boot + scheme.boot and lib/shen-scheme/shen-scheme/runtime.so from the lib/shen-scheme directory next to bin/ (override with $SHEN_SCHEME_HOME), so it is cwd-independent. -q maps to --quiet -> (set *hush* true), which silences stdout (so it is NOT passed for normal eval/script cases); in the fork, file-stream pr still writes under -q. Bundles extension-namespaces (the namespace-externals-expression case runs here). Bignum integers."
+    "_install_note": "git-build uses the maintained pyrex41 fork: upstream master plus its EOF and hush fixes, on ShenOSKernel 43.7, or 43.4 with SHEN_KERNEL=43.4. The build fetches the checksummed kernel, fetches a bootstrap binary, precompiles the kernel, then builds Chez 10.3.0 and the native launcher. Historical upstream 0.50 binaries and Homebrew packages do not provide this kernel.",
+    "_note": "Chez Scheme port by tizoc (Bruno Deferrari), 0.55 on ShenOSKernel 43.7 (43.4 selectable). There is no shen.boot any more: the launcher loads petite.boot + scheme.boot and lib/shen-scheme/shen-scheme/runtime.so from the lib/shen-scheme directory next to bin/ (override with $SHEN_SCHEME_HOME), so it is cwd-independent. -q maps to --quiet -> (set *hush* true), which silences stdout (so it is NOT passed for normal eval/script cases); in the fork, file-stream pr still writes under -q. Bundles extension-namespaces (the namespace-externals-expression case runs here). Bignum integers."
   },
 
   "shen-julia": {

@@ -20,7 +20,7 @@ host; every other tracked difference is a hard agreement.
 ## Kernel
 
 The maintained adapters default to community **ShenOSKernel 43.7** and keep
-**43.4** ([kernels](kernels.md)). shen-scheme runs 43.4 only. The bounded Joy
+**43.4** ([kernels](kernels.md)). The bounded Joy
 target follows the selected kernel's semantics through a pinned Shen CL
 differential reference; it does not execute a full kernel. Exact version cases
 are kernel-specific. Older checks (42.2, 43.1, 43.2, 43.6) remain available for
