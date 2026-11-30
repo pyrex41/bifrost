@@ -22,12 +22,6 @@ func TestEveryAdapterStillSupports434(t *testing.T) {
 		for _, want := range []string{"", "43.4", "43.7"} {
 			t.Setenv(kernelEnv, want)
 			cfg, err := a.effectiveForPlatform(name, "linux")
-			if name == "shen-scheme" && want == "43.7" {
-				if err == nil || !strings.Contains(err.Error(), "supports 43.4") {
-					t.Errorf("shen-scheme on 43.7: err = %v, want an unsupported-kernel error", err)
-				}
-				continue
-			}
 			if err != nil {
 				t.Errorf("%s %s=%q: %v", name, kernelEnv, want, err)
 				continue
@@ -35,9 +29,6 @@ func TestEveryAdapterStillSupports434(t *testing.T) {
 			expect := want
 			if expect == "" {
 				expect = "43.7"
-				if name == "shen-scheme" {
-					expect = "43.4"
-				}
 			}
 			if name == "shen-joy" {
 				expect = "bounded-" + expect + "-subset"
@@ -78,9 +69,9 @@ func TestUnsupportedKernelIsSkippedNotCompared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(kernelEnv, "43.7")
+	t.Setenv(kernelEnv, "99.0")
 	available, skipped := a.discover(map[string]bool{"shen-scheme": true})
-	if len(available) != 0 || !strings.HasPrefix(skipped["shen-scheme"], "does not support SHEN_KERNEL=43.7") {
+	if len(available) != 0 || !strings.HasPrefix(skipped["shen-scheme"], "does not support SHEN_KERNEL=99.0") {
 		t.Fatalf("available = %v, skipped = %v", available, skipped)
 	}
 }

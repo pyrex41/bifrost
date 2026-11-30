@@ -5,7 +5,7 @@ already supported stay. The default is the newest.
 
 | kernel | adapters |
 |---|---|
-| 43.7 (default) | every adapter except shen-scheme |
+| 43.7 (default) | every adapter |
 | 43.4 | every adapter |
 
 What ran on each: [43.7 qualification](ports-43.7.md), [43.4](ports-43.4.md).

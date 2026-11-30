@@ -13,7 +13,7 @@ The official kernel suites stay in each port. Bifrost asks a different
 question: **do the ports agree?**
 
 Maintained adapters default to ShenOSKernel 43.7 and keep 43.4:
-`SHEN_KERNEL=43.4 bifrost` runs the older one (shen-scheme has only 43.4). See
+`SHEN_KERNEL=43.4 bifrost` runs the older one. See
 [kernels](docs/kernels.md), [Shen/JIT](docs/shen-jit.md) and
 [matrix gaps](docs/matrix.md#known-port-gaps).
 
