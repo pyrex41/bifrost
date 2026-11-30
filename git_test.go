@@ -16,5 +16,7 @@ func TestMain(m *testing.M) {
 			os.Unsetenv(name)
 		}
 	}
+	// Tests choose their own kernel; CI sets this for whole jobs.
+	os.Unsetenv(kernelEnv)
 	os.Exit(m.Run())
 }
