@@ -281,7 +281,7 @@
       "method": "git-build",
       "package": "shen-scheme",
       "git": "https://github.com/pyrex41/shen-scheme",
-      "ref": "0772e251e03bfbd8e5fb5ac34a6721cd2e3b2c7e",
+      "ref": "9aa804e94dcaba3af85e277a6e8c8f27668f1bd9",
       "needs": ["git", "make", "cc", "curl", "tar"]
     },
     "_install_note": "git-build uses the maintained pyrex41 fork: upstream master plus its EOF and hush fixes, on ShenOSKernel 43.7, or 43.4 with SHEN_KERNEL=43.4. The build fetches the checksummed kernel, fetches a bootstrap binary, precompiles the kernel, then builds Chez 10.3.0 and the native launcher. Historical upstream 0.50 binaries and Homebrew packages do not provide this kernel.",
