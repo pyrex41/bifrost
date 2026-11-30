@@ -12,8 +12,10 @@ would, then diffs stdout.
 The official kernel suites stay in each port. Bifrost asks a different
 question: **do the ports agree?**
 
-Most maintained adapters target ShenOSKernel 43.4; [Shen/JIT](https://github.com/tizoc/shen-jit) 0.11 and 0.12 target 43.7. Exact version checks select each adapter's declared kernel. See the [43.4 qualification](docs/ports-43.4.md),
-[Shen/JIT](docs/shen-jit.md) and [matrix gaps](docs/matrix.md#known-port-gaps).
+Maintained adapters default to ShenOSKernel 43.7 and keep 43.4:
+`SHEN_KERNEL=43.4 bifrost` runs the older one (shen-scheme has only 43.4). See
+[kernels](docs/kernels.md), [Shen/JIT](docs/shen-jit.md) and
+[matrix gaps](docs/matrix.md#known-port-gaps).
 
 ## Install
 
@@ -85,11 +87,12 @@ See [skills/README.md](skills/README.md).
 | Nix | [docs/nix.md](docs/nix.md) |
 | Corpus and `--shake` | [docs/matrix.md](docs/matrix.md) |
 | Third-party suites | [docs/suites.md](docs/suites.md) |
+| Kernel versions | [docs/kernels.md](docs/kernels.md) |
 | Canonical port tree | [docs/port-layout.md](docs/port-layout.md) |
 | Agent skills | [skills/README.md](skills/README.md) |
 
 [Yggdrasil](https://github.com/pyrex41/yggdrasil) is the companion shaker
-(`bifrost --shake` for stand-alone deploy artifacts). It shakes on kernel 43.7: every
-port is a build target; a stage-1 host must run kernel 43.7.
+(`bifrost --shake` for stand-alone deploy artifacts). It shakes on 43.7 and 43.4,
+chosen by the stage-1 host's kernel.
 
 License: Apache-2.0.

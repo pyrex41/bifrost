@@ -32,11 +32,12 @@
     "shallow-merged over the adapter. See _os_overrides_example below. As",
     "always, $BIFROST_<IMPL> overrides the launcher path on any OS.",
     "",
-    "KERNEL: each adapter below declares its current kernel baseline.",
-    "The ports target community ShenOSKernel 43.4 from",
-    "Shen-Language/shen-sources tag shen-43.4, commit f34b307b.",
-    "Shen-C has its own source lineage and release identity; see its adapter.",
-    "Use each port's 43.4 default branch or explicitly select a verified ref."
+    "KERNEL: 'kernel' is the adapter's default; 'kernels' lists the others it",
+    "still supports. SHEN_KERNEL=<v> selects one for every adapter (the ports",
+    "read the same variable); each value in 'kernels' is merged over the adapter,",
+    "{} when nothing else differs. An adapter without the selected kernel is",
+    "skipped. Support accumulates: a new community ShenOSKernel is added and the",
+    "earlier ones stay. Source: Shen-Language/shen-sources."
   ],
 
   "_os_overrides_example": {
@@ -70,7 +71,8 @@
     "repl":    ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-cl",
       "argv": ["make", "build-sbcl"],
@@ -105,14 +107,17 @@
     "repl":    ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {
+      "43.4": {"build": {"argv": ["go", "build", "-tags", "shen43.4", "-o", "{out}", "./cmd/shen"]}}
+    },
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-go",
-      "ref": "4b9170562518f22f30924467b2390349091462dc",
+      "ref": "56bba02706d20e035456507609338a9ec58651b5",
       "needs": ["git", "go"]
     },
-    "_install_note": "git-build pins release v1.8.0 (ShenOSKernel 43.4) by its commit. Use --ref master to track the fork default branch."
+    "_install_note": "git-build pins release v1.9.0 by its commit: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4. The 43.4 build adds -tags shen43.4; the kernel is compiled in, so use --force to rebuild for the other one. Use --ref master to track the fork default branch."
   },
 
   "shen-joy": {
@@ -127,8 +132,9 @@
     "repl":    ["{bin}", "unsupported", "repl"],
     "hush_writes_file": false,
     "status": "bounded-image-target",
-    "kernel": "bounded-43.4-subset",
-    "_note": "Device target only: a bounded first-order subset defined against ShenOSKernel 43.4 (shen-joy docs/shen-to-joy.md; differential reference Shen CL 3.3.0). Ordinary Shen source/eval/REPL cases exit 3 (capability SKIP). Bifrost's --shake path uses Yggdrasil's joy builder to create and run a validated image: the one corpus program inside the subset is programs/joy-sum.shen (case bounded-tail-sum-file, the same program as Yggdrasil's tests/joy-sum.shen), which must print 32004000. tests/fib.shen and the other script programs fall outside the subset and are capability SKIPs (exit 3) on joy, so the --heavy fib.shen parity case never includes it."
+    "kernel": "bounded-43.7-subset",
+    "kernels": {"43.4": {"kernel": "bounded-43.4-subset"}},
+    "_note": "Device target only: a bounded first-order subset (shen-joy docs/shen-to-joy.md). Ordinary Shen source/eval/REPL cases exit 3 (capability SKIP). Bifrost's --shake path uses Yggdrasil's joy builder to create and run a validated image: the one corpus program inside the subset is programs/joy-sum.shen (case bounded-tail-sum-file, the same program as Yggdrasil's tests/joy-sum.shen), which must print 32004000. tests/fib.shen and the other script programs fall outside the subset and are capability SKIPs (exit 3) on joy, so the --heavy fib.shen parity case never includes it."
   },
 
   "shen-erl": {
@@ -147,13 +153,14 @@
     "repl":    ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-erl",
       "needs": ["git", "make", "erl", "erlc", "cc", "curl", "tar", "shasum"]
     },
-    "_install_note": "git-build clones the maintained pyrex41 fork and builds its 43.4 runtime and kernel. scripts/fetch-kernel.sh verifies the pinned community ShenOSKernel-43.4 archive using curl, tar and shasum. The launcher finds ebin relative to its own location; SHEN_ERL_ROOTDIR optionally overrides it. Bignum integers are exact above 2^63."
+    "_install_note": "git-build clones the maintained pyrex41 fork and builds its runtime and kernel: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4 at build time. scripts/fetch-kernel.sh verifies the pinned community archive using curl, tar and shasum. The launcher finds ebin relative to its own location; SHEN_ERL_ROOTDIR optionally overrides it. Bignum integers are exact above 2^63."
   },
 
   "shen-rust": {
@@ -172,15 +179,16 @@
     "repl":    ["{bin}"],
     "hush_writes_file": false,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-rust",
-      "ref": "v0.1.2",
+      "ref": "80945822b903c014a0f3b79512d57e60d430f831",
       "needs": ["git", "cargo"]
     },
-    "_install_note": "git-build pins release v0.1.2 (commit c8e3f0a, ShenOSKernel 43.4). (port) and (release) report 0.1.2; *version* stays 43.4. The build is cargo build --release --bin shen-rust with default features (cedar, kernel-aot, interpreter, sha256). Use --ref master to track the default branch.",
-    "_note": "ShenOSKernel 43.4 booted through init.kl/shen.initialise; bundles extension-namespaces (the namespace-externals-expression case runs here). (port) and (release) report the crate version 0.1.2; *version* stays 43.4. 64-bit integers that overflow to doubles (exact to 2^63). Release build needs several GB of disk under target/."
+    "_install_note": "git-build pins the fork's main by commit 8094582: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4. No release carries 43.7 yet; use --ref v0.1.2 for the last release (43.4 only). The kernel is chosen at build time. The build is cargo build --release --bin shen-rust with default features (cedar, kernel-aot, interpreter, sha256). Use --ref master to track the default branch.",
+    "_note": "Booted through init.kl/shen.initialise; bundles extension-namespaces (the namespace-externals-expression case runs here). (port) and (release) report the crate version 0.1.2. 64-bit integers that overflow to doubles (exact to 2^63). Release build needs several GB of disk under target/."
   },
 
   "shen-lua": {
@@ -195,7 +203,8 @@
     "repl":    ["{bin}", "-q"],
     "hush_writes_file": false,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-lua",
       "argv": ["bin/shen", "-e", "(version)"],
@@ -204,13 +213,13 @@
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-lua",
-      "ref": "9adc64f5e3925fa8613dd5ef966b080366c66beb",
+      "ref": "2c8c5dcea682ecee464000acb48e777fbfa07d1d",
       "package": "shen",
       "version": "0.11.0-1",
       "lua_version": "5.1",
       "needs": ["git", "luajit"]
     },
-    "_install_note": "git-build pins release v0.13.0 (ShenOSKernel 43.4) by its commit; bin/shen needs LuaJIT at runtime. The retained LuaRocks package/version describes the historical 0.11.0 rock, which is not 43.4. Use git-build for this kernel; a future rock publication is separate work.",
+    "_install_note": "git-build pins release v0.14.0 by its commit: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4, chosen at run time; bin/shen needs LuaJIT. The retained LuaRocks package/version describes the historical 0.11.0 rock, which is on neither kernel. Use git-build; a future rock publication is separate work.",
     "_version_note": "shen-lua has no --version flag; Bifrost falls back to eval of (version)."
   },
 
@@ -226,7 +235,8 @@
     "repl":    ["node", "{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../ShenScript",
       "steps": [
@@ -240,7 +250,7 @@
       "git": "https://github.com/pyrex41/ShenScript",
       "needs": ["git", "node", "npm"]
     },
-    "_install_note": "git-build clones the pyrex41 fork and runs `npm install` + `npm run build-kernel` (renders lib/kernel.js). The launcher is bin/shen.js run under node; point $BIFROST_SHENSCRIPT at it (or at another fork's bin/shen.js). The published npm package 'shen-script' is a library only (no bin/shen.js launcher, no bin entry), so `npm install -g` cannot produce a launcher."
+    "_install_note": "git-build clones the pyrex41 fork and runs `npm install` + `npm run build-kernel` (renders lib/kernel.js): ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4 at build time. The launcher is bin/shen.js run under node; point $BIFROST_SHENSCRIPT at it (or at another fork's bin/shen.js). The published npm package 'shen-script' is a library only (no bin/shen.js launcher, no bin entry), so `npm install -g` cannot produce a launcher."
   },
 
   "shen-scheme": {
@@ -287,7 +297,8 @@
     "repl":    ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-julia",
       "argv": ["julia", "--project=.", "-e", "using Pkg; Pkg.instantiate()"],
@@ -298,8 +309,8 @@
       "git": "https://github.com/pyrex41/shen-julia",
       "needs": ["git", "julia"]
     },
-    "_install_note": "git-build clones the maintained pyrex41 fork and runs Pkg.instantiate. Its default branch is on 43.4 (release v0.4.0). Initial package compilation takes minutes. Set SHEN_JULIA_NO_SYSIMAGE=1 after a kernel upgrade to avoid an old sysimage; rebuild bin/build_sysimage.jl separately if wanted.",
-    "_note": "Julia port (shen-julia), ShenOSKernel 43.4 booted through init.kl/shen.initialise. --version prints `43.4 (port (\"Julia\" \"shen-julia\") implementation (...))`. The bin/shen wrapper drives the kernel's standard launcher (shen.x.launcher.main from extension-launcher.kl) -- same CLI surface as shen-go/shen-rust/ShenScript. Boots ~5 s per invocation without a sysimage (set $SHEN_JULIA_SYSIMAGE to a prebuilt ShenJulia.sys to cut that); well within the 60s timeout. Int64 integers wrap at 2^63. Known port gaps (also on its Tarver S42.0 main branch): the native integer? is false for integral floats such as 4.0 and hash of 1 and 1.0 differ, so integer-float-integral and hash-agrees-with-equality FAIL. Do NOT pass -q for normal eval/script cases: -q sets *hush* which silences stdout (the value would not print). A host-side pr override makes *hush* gate ONLY stdout, never an explicit file stream, so it converges with the hardened hush-file-write case (writes). REPL exits cleanly on stdin EOF via a host-side readline loop."
+    "_install_note": "git-build clones the maintained pyrex41 fork and runs Pkg.instantiate: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4, chosen at run time. Initial package compilation takes minutes. A sysimage holds one kernel; set SHEN_JULIA_NO_SYSIMAGE=1 to avoid an old one, and rebuild with bin/build_sysimage.jl if wanted.",
+    "_note": "Julia port (shen-julia), booted through init.kl/shen.initialise. --version prints `<kernel> (port (\"Julia\" \"shen-julia\") implementation (...))`. The bin/shen wrapper drives the kernel's standard launcher (shen.x.launcher.main from extension-launcher.kl) -- same CLI surface as shen-go/shen-rust/ShenScript. Boots ~5 s per invocation without a sysimage (set $SHEN_JULIA_SYSIMAGE to a prebuilt ShenJulia.sys to cut that); well within the 60s timeout. Int64 integers wrap at 2^63. Known port gaps (also on its Tarver S42.0 main branch): the native integer? is false for integral floats such as 4.0 and hash of 1 and 1.0 differ, so integer-float-integral and hash-agrees-with-equality FAIL. Do NOT pass -q for normal eval/script cases: -q sets *hush* which silences stdout (the value would not print). A host-side pr override makes *hush* gate ONLY stdout, never an explicit file stream, so it converges with the hardened hush-file-write case (writes). REPL exits cleanly on stdin EOF via a host-side readline loop."
   },
   "shen-swift": {
     "env": "BIFROST_SHEN_SWIFT",
@@ -312,7 +323,8 @@
     "repl": ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-swift",
       "argv": ["swift", "build", "-c", "release"],
@@ -323,8 +335,8 @@
       "git": "https://github.com/pyrex41/shen-swift",
       "needs": ["swift"]
     },
-    "_install_note": "git-build clones the maintained pyrex41 fork and runs swift build -c release with Swift 6+. The complete ShenOSKernel 43.4 fixture ships in SwiftPM resources; no separate kernel checkout is needed.",
-    "_note": "Swift port (shen-swift) on ShenOSKernel 43.4, a tree-walking KLambda interpreter built from scratch that targets iOS as well as macOS (no JIT/codegen -- runs inside the iOS sandbox). Boot loads the release kernel modules and calls (shen.initialise), about 0.5 s per invocation in a release build; passes the 43.4 kernel test suite 154/154. Its launcher is native Swift that mirrors extension-launcher.kl (same CLI surface as shen-go/shen-rust/shen-julia/ShenScript; --stdlib loads stlib.kl). A host-side pr override makes *hush* gate ONLY stdout, never an explicit file stream: -q silences eval -e output but file writes still happen (hush_writes_file=true), which also lets shen-swift host yggdrasil shakes under -q. -q is NOT passed for normal eval/script cases. 64-bit integers that overflow to doubles. REPL exits cleanly on stdin EOF, at the REPL's own read, as Shen/JIT does."
+    "_install_note": "git-build clones the maintained pyrex41 fork and runs swift build -c release with Swift 6+: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4, chosen at run time. Both kernels ship in SwiftPM resources; no separate kernel checkout is needed.",
+    "_note": "Swift port (shen-swift), a tree-walking KLambda interpreter built from scratch that targets iOS as well as macOS (no JIT/codegen -- runs inside the iOS sandbox). Boot loads the release kernel modules and calls (shen.initialise), about 0.5 s per invocation in a release build; passes the kernel test suites. Its launcher is native Swift that mirrors extension-launcher.kl (same CLI surface as shen-go/shen-rust/shen-julia/ShenScript; --stdlib loads stlib.kl). A host-side pr override makes *hush* gate ONLY stdout, never an explicit file stream: -q silences eval -e output but file writes still happen (hush_writes_file=true), which also lets shen-swift host yggdrasil shakes under -q. -q is NOT passed for normal eval/script cases. 64-bit integers that overflow to doubles. REPL exits cleanly on stdin EOF, at the REPL's own read, as Shen/JIT does."
   },
   "shen-truffle": {
     "env": "BIFROST_SHEN_TRUFFLE",
@@ -338,7 +350,8 @@
     "repl": ["{bin}"],
     "hush_writes_file": true,
     "status": "production",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-truffle",
       "argv": ["mvn", "package", "-DskipTests"],
@@ -349,8 +362,8 @@
       "git": "https://github.com/pyrex41/shen-truffle",
       "needs": ["git", "mvn", "java"]
     },
-    "_install_note": "git-build clones the maintained pyrex41 fork on ShenOSKernel 43.4 and runs mvn package -DskipTests. The relocatable launcher is target/shen-truffle/bin/shen-truffle; BIFROST_SHEN_TRUFFLE overrides it. JDK 23+ is required.",
-    "_note": "Truffle/GraalVM port on ShenOSKernel 43.4. The launcher runs $JAVA_HOME/bin/java (else java on PATH) with --sun-misc-unsafe-memory-access=allow, so it needs JDK 23+ (GraalVM CE 25 in its flake): with an older java the JVM refuses to start. When JAVA_TOOL_OPTIONS / _JAVA_OPTIONS / JDK_JAVA_OPTIONS is set (agent proxies, CI images) the JVM prints a 'Picked up ...' line on stderr; Bifrost's normaliser strips that line, so cases still compare Shen output, but unset the variable when running the launcher by hand. 64-bit integers that overflow to doubles."
+    "_install_note": "git-build clones the maintained pyrex41 fork and runs mvn package -DskipTests: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4, chosen at run time. The relocatable launcher is target/shen-truffle/bin/shen-truffle; BIFROST_SHEN_TRUFFLE overrides it. JDK 23+ is required.",
+    "_note": "Truffle/GraalVM port. The launcher runs $JAVA_HOME/bin/java (else java on PATH) with --sun-misc-unsafe-memory-access=allow, so it needs JDK 23+ (GraalVM CE 25 in its flake): with an older java the JVM refuses to start. When JAVA_TOOL_OPTIONS / _JAVA_OPTIONS / JDK_JAVA_OPTIONS is set (agent proxies, CI images) the JVM prints a 'Picked up ...' line on stderr; Bifrost's normaliser strips that line, so cases still compare Shen output, but unset the variable when running the launcher by hand. 64-bit integers that overflow to doubles."
   },
 
   "shen-c": {
@@ -380,7 +393,8 @@
     ],
     "hush_writes_file": true,
     "status": "experimental",
-    "kernel": "43.4",
+    "kernel": "43.7",
+    "kernels": {"43.4": {}},
     "build": {
       "cwd": "../shen-c",
       "argv": [
@@ -398,10 +412,10 @@
         "cc",
         "python3"
       ],
-      "ref": "9c6de31a1ccb7201abc7c05f4b7985de1cae937e"
+      "ref": "d64801e838a05e895365d330b85a666834e900da"
     },
-    "_install_note": "Native C17 compiler and reference-counted runtime, pinned to v0.6.0 by its commit. git-build runs make and produces bin/shen-c (also bin/shen-rc and bin/rc-build). Requires a C17 compiler, make and Python 3; no Boehm or pkg-config. Set BIFROST_SHEN_C to a built launcher. Experimental adapter status still requires --force for installation.",
-    "_note": "Shen-C v0.6.0 embeds community ShenOSKernel 43.4, the kernel of the other adapters. Native compiled kernel plus prepared/interpreted loaded code, exact reference counting with cycle reclamation, and an independent KL-to-C compiler. Public eval/script/repl commands remain available. --version reports the port release, so this adapter probes kernel version using eval -e (version). Signed 64-bit integer overflow raises a catchable error. Live corpus gaps are recorded in docs/matrix.md; do not infer corpus parity from the upstream 136-test suite."
+    "_install_note": "Native C17 compiler and reference-counted runtime, pinned to the fork's main by commit d64801e: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4 at build time. No release carries 43.7 yet; use --ref v0.6.0 for the last release (43.4). git-build runs make and produces bin/shen-c (also bin/shen-rc and bin/rc-build). Requires a C17 compiler, make and Python 3; no Boehm or pkg-config. Set BIFROST_SHEN_C to a built launcher. Experimental adapter status still requires --force for installation.",
+    "_note": "Shen-C embeds the selected community ShenOSKernel. Native compiled kernel plus prepared/interpreted loaded code, exact reference counting with cycle reclamation, and an independent KL-to-C compiler. Public eval/script/repl commands remain available. --version reports the port release, so this adapter probes kernel version using eval -e (version). Signed 64-bit integer overflow raises a catchable error. Live corpus gaps are recorded in docs/matrix.md; do not infer corpus parity from the upstream 136-test suite."
   },
   "shen-jit": {
     "env": "BIFROST_SHEN_JIT",
@@ -423,14 +437,17 @@
     "hush_writes_file": false,
     "status": "production",
     "kernel": "43.7",
+    "kernels": {
+      "43.4": {"install": {"ref": "246e4f9046ae6fdcfee6eb071827577c350ae7c5"}}
+    },
     "install": {
       "method": "git-build",
       "package": "shen-jit",
       "git": "https://github.com/tizoc/shen-jit",
-      "ref": "02c7dd31ff9402c1e00f6bd2823bca591d5ddbb5",
+      "ref": "8eef99690ea6c4a1aae7f8996c2232dbc86773c6",
       "needs": ["git", "make", "cc", "curl", "tar"]
     },
-    "_install_note": "git-build pins upstream release v0.12 by its commit, as a tag can move. make deps fetches the checksummed kernel 43.7 and the earlier Shen/JIT release that builds this one; that release exists for macOS arm64, Linux x86-64 and arm64, and Windows x86-64. A release archive's shen-jit is a single file: set BIFROST_SHEN_JIT to it instead of building.",
-    "_note": "Baseline JIT port by tizoc (Bruno Deferrari), on community ShenOSKernel 43.7 from Shen-Language/shen-sources. --version prints '43.7 (port (\"native\" \"0.12\") implementation (\"shen-jit\" \"0.12\"))'. It uses the kernel's pr, so -q (*hush*) also silences writes to files."
+    "_install_note": "git-build pins upstream releases by commit, as a tag can move: v0.13 (kernel 43.7), or v0.5 (kernel 43.4) with SHEN_KERNEL=43.4. make deps fetches the checksummed kernel and the earlier Shen/JIT release that builds this one; that release exists for macOS arm64, Linux x86-64 and arm64, and Windows x86-64. Both kernels build in ../shen-jit, so use --force to switch. A release archive's shen-jit is a single file: set BIFROST_SHEN_JIT to it instead of building.",
+    "_note": "Baseline JIT port by tizoc (Bruno Deferrari), on community ShenOSKernel from Shen-Language/shen-sources. --version prints the kernel, port and implementation, e.g. '43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))'. It uses the kernel's pr, so -q (*hush*) also silences writes to files."
   }
 }

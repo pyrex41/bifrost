@@ -36,10 +36,29 @@ func runStep(argv []string, cwd string, env map[string]string) bool {
 }
 
 // launcherKernelMatches checks the runtime kernel before reusing or accepting
-// a shen-lua launcher; older LuaRocks releases can otherwise masquerade as 42.
-func launcherKernelMatches(bin, kernel string) bool {
-	probe := runInvocation([]string{bin, "-e", "(version)"}, 15*time.Second, false, "")
-	return probe.Rc == 0 && !probe.Timeout && normalize(probe.Out, nil) == kernel
+// a launcher; an older LuaRocks release, or a build made for another kernel,
+// can otherwise masquerade as the one wanted.
+func launcherKernelMatches(cfg Adapter, bin string) bool {
+	eval := cfg.Eval
+	if len(eval) == 0 {
+		eval = []string{"{bin}", "-e", "{expr}"}
+	}
+	cfg.Eval = eval
+	argv := buildArgv(Impl{Cfg: cfg, Bin: bin}, aCase{Mode: "eval", Expr: "(version)"}, "")
+	probe := runInvocation(argv, kernelProbeTimeout, false, "")
+	// The version is the last line: a first boot may report compiling first.
+	lines := strings.Split(normalize(probe.Out, nil), "\n")
+	return probe.Rc == 0 && !probe.Timeout && strings.Trim(lines[len(lines)-1], `" `) == cfg.Kernel
+}
+
+// A first boot can compile the kernel.
+const kernelProbeTimeout = 3 * time.Minute
+
+// mustCheckKernel reports whether install verifies the launcher's kernel. A
+// launcher built from an earlier release must not count as installed. The
+// bounded target has no eval to ask.
+func mustCheckKernel(cfg Adapter) bool {
+	return cfg.Kernel != "" && !strings.HasPrefix(cfg.Kernel, "bounded-")
 }
 
 // cmdInstall installs a port via a legacy mutable backend. Reproducible use
@@ -65,16 +84,16 @@ func cmdInstall(rest []string, a *Adapters) int {
 	}
 	cfg, err := a.effective(name)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "bifrost:", err)
+		fmt.Fprintf(os.Stderr, "bifrost: %s: %v\n", name, err)
 		return 2
 	}
 	if existing := a.resolveBin(name, cfg); existing != "" && !*force {
-		current := name != "shen-lua" || cfg.Kernel == "" || launcherKernelMatches(existing, cfg.Kernel)
+		current := !mustCheckKernel(cfg) || launcherKernelMatches(cfg, existing)
 		if current {
 			fmt.Printf("%s is already installed (%s). Use --force to reinstall.\n", name, existing)
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "bifrost: existing shen-lua launcher at %s is not kernel %s; installing a current one\n", existing, cfg.Kernel)
+		fmt.Fprintf(os.Stderr, "bifrost: existing %s launcher at %s is not kernel %s; installing one\n", name, existing, cfg.Kernel)
 	}
 	if cfg.Status == "experimental" && !*force {
 		fmt.Fprintf(os.Stderr, "bifrost: %s is experimental and may not boot. Re-run with --force to try anyway.\n", name)
@@ -151,7 +170,8 @@ func cmdInstall(rest []string, a *Adapters) int {
 		fmt.Fprintf(os.Stderr, "bifrost: %s installed but launcher still not found; set $%s to its path.\n", name, env)
 		return 1
 	}
-	if name == "shen-lua" && cfg.Kernel != "" && !launcherKernelMatches(installed, cfg.Kernel) {
+	held := meth == "git-build" || name == "shen-lua" || os.Getenv(kernelEnv) != ""
+	if held && mustCheckKernel(cfg) && !launcherKernelMatches(cfg, installed) {
 		fmt.Fprintf(os.Stderr, "bifrost: %s installed at %s but does not report kernel %s; set $%s to the current launcher.\n", name, installed, cfg.Kernel, cfg.Env)
 		return 1
 	}

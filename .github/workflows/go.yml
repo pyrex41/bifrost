@@ -40,11 +40,16 @@ jobs:
   shen-jit:
     runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        version: ["0.11", "0.12"]
+        include:
+          - {version: "0.5", kernel: "43.4", sha256: a22e578769b68a5ea2a7c247667cb455c6fc1ab0741c7e9b880e878c6abd230a}
+          - {version: "0.11", kernel: "43.7", sha256: 08c44e320e5be3f5b008a01e90c8595869c5bcbf2cd468ff47bf9000c3b8b210}
+          - {version: "0.12", kernel: "43.7"}
+          - {version: "0.13", kernel: "43.7", sha256: 6dc45fd9e854d794560e71b93dc32afd3f977471de1da8a38889c373448b35f2}
     env:
       SHEN_JIT_VERSION: ${{ matrix.version }}
-      SHEN_JIT_SHA256: 08c44e320e5be3f5b008a01e90c8595869c5bcbf2cd468ff47bf9000c3b8b210
+      SHEN_JIT_SHA256: ${{ matrix.sha256 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -66,8 +71,12 @@ jobs:
           tar -C "$RUNNER_TEMP/shen-jit" --strip-components=1 -xzf "$name"
           make -C "$RUNNER_TEMP/shen-jit"
       - name: Corpus on shen-jit
+        env:
+          SHEN_KERNEL: ${{ matrix.kernel }}
         run: |
           go build -o bifrost_bin .
           BIFROST_SHEN_JIT="$RUNNER_TEMP/shen-jit/build/shen-jit" ./bifrost_bin --impls shen-jit
       - name: Agent skills' Shen examples on shen-jit
+        env:
+          SHEN_KERNEL: ${{ matrix.kernel }}
         run: BIFROST_SHEN_JIT="$RUNNER_TEMP/shen-jit/build/shen-jit" ./bifrost_bin skills check --impl shen-jit

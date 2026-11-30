@@ -163,7 +163,7 @@ func TestShenTruffleAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Env != "BIFROST_SHEN_TRUFFLE" || cfg.Kernel != "43.4" || cfg.Status != "production" {
+	if cfg.Env != "BIFROST_SHEN_TRUFFLE" || cfg.Kernel != "43.7" || cfg.Status != "production" {
 		t.Fatalf("unexpected shen-truffle adapter: %#v", cfg)
 	}
 	got := buildArgv(Impl{Name: "shen-truffle", Cfg: cfg, Bin: "/tmp/shen-truffle"}, aCase{Mode: "eval", Expr: "(+ 1 2)"}, "")
@@ -218,7 +218,7 @@ func TestShenRustAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Env != "BIFROST_SHEN_RUST" || cfg.Kernel != "43.4" || cfg.Status != "production" {
+	if cfg.Env != "BIFROST_SHEN_RUST" || cfg.Kernel != "43.7" || cfg.Status != "production" {
 		t.Fatalf("unexpected shen-rust adapter: %#v", cfg)
 	}
 	if len(cfg.DefaultPaths) != 1 || cfg.DefaultPaths[0] != "../shen-rust/target/release/shen-rust" {
@@ -234,7 +234,7 @@ func TestShenRustAdapter(t *testing.T) {
 			}
 		}
 	}
-	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "v0.1.2" ||
+	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "80945822b903c014a0f3b79512d57e60d430f831" ||
 		cfg.Install.Git != "https://github.com/pyrex41/shen-rust" {
 		t.Fatalf("unexpected shen-rust install: %#v", cfg.Install)
 	}
@@ -269,7 +269,7 @@ func TestShenJitAdapter(t *testing.T) {
 			}
 		}
 	}
-	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "02c7dd31ff9402c1e00f6bd2823bca591d5ddbb5" ||
+	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "8eef99690ea6c4a1aae7f8996c2232dbc86773c6" ||
 		cfg.Install.Git != "https://github.com/tizoc/shen-jit" {
 		t.Fatalf("unexpected shen-jit install: %#v", cfg.Install)
 	}
@@ -287,7 +287,7 @@ func TestShenCAdapter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Env != "BIFROST_SHEN_C" || cfg.Status != "experimental" || cfg.Kernel != "43.4" {
+	if cfg.Env != "BIFROST_SHEN_C" || cfg.Status != "experimental" || cfg.Kernel != "43.7" {
 		t.Fatalf("unexpected shen-c adapter: %#v", cfg)
 	}
 	if len(cfg.DefaultPaths) != 1 || cfg.DefaultPaths[0] != "../shen-c/bin/shen-c" {
@@ -315,7 +315,7 @@ func TestShenCAdapter(t *testing.T) {
 	if !reflect.DeepEqual(replGot, replWant) {
 		t.Fatalf("shen-c repl argv = %v, want %v", replGot, replWant)
 	}
-	if cfg.Install == nil || cfg.Install.Ref != "9c6de31a1ccb7201abc7c05f4b7985de1cae937e" || strings.Contains(strings.Join(cfg.Install.Needs, " "), "pkg-config") {
+	if cfg.Install == nil || cfg.Install.Ref != "d64801e838a05e895365d330b85a666834e900da" || strings.Contains(strings.Join(cfg.Install.Needs, " "), "pkg-config") {
 		t.Fatalf("unexpected native RC install recipe: %#v", cfg.Install)
 	}
 	found := false

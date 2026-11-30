@@ -2,11 +2,13 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 )
@@ -39,19 +41,23 @@ type InstallSpec struct {
 // {bin}/{expr}/{file} placeholders. A null `version` (shen-lua) unmarshals to
 // nil, signalling the (version) eval fallback.
 type Adapter struct {
-	Env            string                     `json:"env"`
-	DefaultPaths   []string                   `json:"default_paths"`
-	Launcher       []string                   `json:"launcher"`
-	Eval           []string                   `json:"eval"`
-	Script         []string                   `json:"script"`
-	Version        []string                   `json:"version"`
-	Repl           []string                   `json:"repl"`
-	HushWritesFile bool                       `json:"hush_writes_file"`
-	Status         string                     `json:"status"`
-	Kernel         string                     `json:"kernel"`
-	Build          *BuildRecipe               `json:"build"`
-	Install        *InstallSpec               `json:"install"`
-	OSOverrides    map[string]json.RawMessage `json:"os_overrides"`
+	Env            string   `json:"env"`
+	DefaultPaths   []string `json:"default_paths"`
+	Launcher       []string `json:"launcher"`
+	Eval           []string `json:"eval"`
+	Script         []string `json:"script"`
+	Version        []string `json:"version"`
+	Repl           []string `json:"repl"`
+	HushWritesFile bool     `json:"hush_writes_file"`
+	Status         string   `json:"status"`
+	Kernel         string   `json:"kernel"` // default, or the one SHEN_KERNEL selected
+	// Kernels lists the other kernels the port still supports. Each value is
+	// merged over the adapter when SHEN_KERNEL names it: {} when the port
+	// reads SHEN_KERNEL itself, else the fields that differ.
+	Kernels     map[string]json.RawMessage `json:"kernels"`
+	Build       *BuildRecipe               `json:"build"`
+	Install     *InstallSpec               `json:"install"`
+	OSOverrides map[string]json.RawMessage `json:"os_overrides"`
 }
 
 // Adapters is the loaded registry plus the base dir relative paths resolve to.
@@ -132,7 +138,51 @@ func (a *Adapters) effectiveForPlatform(name, platform string) (Adapter, error) 
 			return ad, err
 		}
 	}
+	return selectKernel(ad, os.Getenv(kernelEnv))
+}
+
+// kernelEnv chooses a kernel for every adapter. The ports' own builds and
+// launchers read the same variable, and inherit it from Bifrost.
+const kernelEnv = "SHEN_KERNEL"
+
+// selectKernel applies the wanted kernel to an adapter. An adapter that cannot
+// run it is returned unchanged with an error, so it is skipped rather than
+// compared as something it is not.
+func selectKernel(ad Adapter, want string) (Adapter, error) {
+	if want == "" || ad.Kernel == "" || want == ad.Kernel || ad.Kernel == "bounded-"+want+"-subset" {
+		return ad, nil
+	}
+	ov, ok := ad.Kernels[want]
+	if !ok {
+		supported := []string{ad.Kernel}
+		for k := range ad.Kernels {
+			supported = append(supported, k)
+		}
+		sort.Strings(supported[1:])
+		return ad, &unsupportedKernelError{want, supported}
+	}
+	// Decoding into the adapter merges nested objects such as install.
+	if err := json.Unmarshal(ov, &ad); err != nil {
+		return ad, err
+	}
+	// A bounded target names its kernel differently ("bounded-43.4-subset").
+	var named struct{ Kernel string }
+	if err := json.Unmarshal(ov, &named); err != nil {
+		return ad, err
+	}
+	if named.Kernel == "" {
+		ad.Kernel = want
+	}
 	return ad, nil
+}
+
+type unsupportedKernelError struct {
+	want      string
+	supported []string
+}
+
+func (e *unsupportedKernelError) Error() string {
+	return fmt.Sprintf("does not support %s=%s (supports %s)", kernelEnv, e.want, strings.Join(e.supported, ", "))
 }
 
 // platformKey maps GOOS to the sys.platform keys used in os_overrides.
@@ -174,7 +224,7 @@ func (a *Adapters) resolveBin(name string, cfg Adapter) string {
 		if hit, err := exec.LookPath("shen"); err == nil {
 			port := runInvocation([]string{hit, "-e", "(port)"}, 15*time.Second, false, "")
 			if port.Rc == 0 && !port.Timeout && normalize(port.Out, nil) == "shen-lua" &&
-				(cfg.Kernel == "" || launcherKernelMatches(hit, cfg.Kernel)) {
+				(cfg.Kernel == "" || launcherKernelMatches(cfg, hit)) {
 				abs, _ := filepath.Abs(hit)
 				return abs
 			}
@@ -194,7 +244,12 @@ func (a *Adapters) discover(restrict map[string]bool) (map[string]Impl, map[stri
 		}
 		cfg, err := a.effective(name)
 		if err != nil {
-			skipped[name] = "adapter parse error: " + err.Error()
+			var unsupported *unsupportedKernelError
+			if errors.As(err, &unsupported) {
+				skipped[name] = err.Error()
+			} else {
+				skipped[name] = "adapter parse error: " + err.Error()
+			}
 			continue
 		}
 		bin := a.resolveBin(name, cfg)
@@ -218,7 +273,7 @@ func (a *Adapters) resolveOne(name string) (Impl, error) {
 	}
 	cfg, err := a.effective(name)
 	if err != nil {
-		return Impl{}, err
+		return Impl{}, fmt.Errorf("%s: %w", name, err)
 	}
 	bin := a.resolveBin(name, cfg)
 	if bin == "" {
