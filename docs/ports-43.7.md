@@ -50,3 +50,25 @@ shen-scheme pinned at `9aa804e` (pyrex41/shen-scheme#15: upstream 0.55 with
 On the first switch to 43.4, the Shen/JIT 0.5 host rebuilt in its 0.13 checkout
 did not run, and the checks that used it failed. Building it again the same way
 worked, and the 43.4 column is from that run. The cause is not known.
+
+## shen-cl on the official repository, added later
+
+2026-12-02, macOS arm64, SBCL 2.6.7. shen-cl installs from
+Shen-Language/shen-cl at `2abac34`, the head of
+[#73](https://github.com/Shen-Language/shen-cl/pull/73), on 43.7, and from
+pyrex41/shen-cl at `2eff0cd` (v3.4.0) on 43.4. One clean directory was
+installed with `bifrost install` on 43.7, moved to 43.4 and moved back.
+
+| check | 43.7 (official) | 43.4 (fork) |
+|---|---|---|
+| corpus, shen-cl only | 81 pass, 1 known divergence, 0 fail | same |
+| Yggdrasil stage 1 against Shen/JIT | byte-identical | byte-identical |
+
+`--ref 2eff0cd96555d7866e33e02b0c820b2f2c1e831f` with the fork's `--git` then
+rebuilt the fork on 43.7.
+
+The official build lacks some fork fixes ([install](install.md)). Checked here:
+a 100,000-deep non-tail recursion runs on the fork and exhausts the stack on
+the official build.
+
+Not run: Linux and Windows installs.

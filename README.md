@@ -3,7 +3,7 @@
 One CLI for every Shen port: run a program, eval an expression, or check that
 implementations print the same thing.
 
-It is not a Shen runtime. It launches [shen-cl](https://github.com/pyrex41/shen-cl),
+It is not a Shen runtime. It launches [shen-cl](https://github.com/Shen-Language/shen-cl),
 [shen-go](https://github.com/pyrex41/shen-go),
 [shen-rust](https://github.com/pyrex41/shen-rust),
 [shen-lua](https://github.com/pyrex41/shen-lua), and the others the way a user

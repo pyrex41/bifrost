@@ -146,3 +146,76 @@ func TestInstallReplacesALauncherOnAnOlderKernel(t *testing.T) {
 		t.Fatal("launcher still on the older kernel")
 	}
 }
+
+// shen-cl installs from the official repository on the default kernel and from
+// the fork on 43.4, each at a pinned commit.
+func TestShenCLInstallPerKernel(t *testing.T) {
+	a, err := loadAdapters()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for kernel, git := range map[string]string{
+		"43.7": "https://github.com/Shen-Language/shen-cl",
+		"43.4": "https://github.com/pyrex41/shen-cl",
+	} {
+		t.Setenv(kernelEnv, kernel)
+		ad, err := a.effectiveForPlatform("shen-cl", "linux")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ad.Install.Git != git || !isCommitID(ad.Install.Ref) || ad.Install.Method != "git-build" || len(ad.Install.Needs) == 0 {
+			t.Errorf("shen-cl %s install = %#v", kernel, ad.Install)
+		}
+		if len(ad.Build.Steps) == 0 || ad.Build.Cwd != "../shen-cl" {
+			t.Errorf("shen-cl %s build = %#v", kernel, ad.Build)
+		}
+	}
+}
+
+// A pin that the checkout's origin does not have is fetched from the pin's
+// repository: switching kernels can switch repositories.
+func TestInstallFetchesAPinFromAnotherRepository(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses POSIX launcher scripts")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not on PATH")
+	}
+	tmp := t.TempDir()
+	origin := filepath.Join(tmp, "origin")
+	if err := os.MkdirAll(filepath.Join(origin, "bin"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	commit := func(repo, kernel string) string {
+		if err := os.WriteFile(filepath.Join(repo, "bin", "shen"), []byte("#!/bin/sh\necho "+kernel+"\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, repo, "add", "bin/shen")
+		gitRun(t, repo, "commit", "-q", "-m", kernel)
+		return gitRun(t, repo, "rev-parse", "HEAD")
+	}
+	gitRun(t, origin, "init", "-q", "-b", "main")
+	commit(origin, "43.4")
+	clone := filepath.Join(tmp, "shen-cl")
+	other := filepath.Join(tmp, "other")
+	gitRun(t, tmp, "clone", "-q", origin, clone)
+	gitRun(t, tmp, "clone", "-q", origin, other)
+	pin := commit(other, "43.7")
+	built := filepath.Join(clone, "bin", "shen")
+	cfg := Adapter{
+		DefaultPaths: []string{built}, Kernel: "43.7", Eval: []string{"{bin}", "eval", "-e", "{expr}"},
+		Build:   &BuildRecipe{Cwd: clone, Argv: []string{"git", "--version"}},
+		Install: &InstallSpec{Method: "git-build", Git: other, Ref: pin, Needs: []string{"git"}},
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &Adapters{raw: map[string]json.RawMessage{"shen-cl": raw}, baseDir: tmp}
+	if code := cmdInstall([]string{"shen-cl"}, a); code != 0 {
+		t.Fatalf("install exit = %d", code)
+	}
+	if got := gitRun(t, clone, "rev-parse", "HEAD"); got != pin {
+		t.Fatalf("clone at %s, want the pin %s", got, pin)
+	}
+}
