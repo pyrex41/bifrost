@@ -76,7 +76,7 @@
       "43.4": {
         "install": {
           "git": "https://github.com/pyrex41/shen-cl",
-          "ref": "2eff0cd96555d7866e33e02b0c820b2f2c1e831f"
+          "ref": "b4759cd82dd13e7f3ffaee402cee4c325c957dcd"
         }
       }
     },
@@ -96,10 +96,10 @@
       "method": "git-build",
       "package": "shen-cl",
       "git": "https://github.com/Shen-Language/shen-cl",
-      "ref": "2abac34d9c65112faa05d061511dc8b36362e0b1",
+      "ref": "5bafcfc3f6556a3bafc4f469d509de42887544bd",
       "needs": ["git", "make", "sbcl", "sh", "curl", "tar"]
     },
-    "_install_note": "git-build. 43.7 builds Shen-Language/shen-cl; 43.4 (SHEN_KERNEL=43.4) builds the pyrex41 fork, which the official repository does not support. Both are pinned by commit. The build fetches the kernel, builds the checksummed v3.2.0 source release as a bootstrap in .bifrost-bootstrap/, then precompiles and self-hosts. Override with --git/--ref or $BIFROST_SHEN_CL_GIT / _REF. `--method brew` uses a 'shen-cl' Homebrew formula instead (check its kernel with `bifrost impls --versions`).",
+    "_install_note": "git-build. 43.7 builds Shen-Language/shen-cl; 43.4 (SHEN_KERNEL=43.4) builds the pyrex41 fork's v3.3.0 release, whose kernel is 43.4. Both are pinned by commit. The build fetches the kernel, builds the checksummed v3.2.0 source release as a bootstrap in .bifrost-bootstrap/, then precompiles and self-hosts. Override with --git/--ref or $BIFROST_SHEN_CL_GIT / _REF. `--method brew` uses a 'shen-cl' Homebrew formula instead (check its kernel with `bifrost impls --versions`).",
     "_repl_note": "Bare {bin} (no args) enters the REPL. Do NOT pass -q here: -q is only valid after the eval/script subcommand; as a bare first arg shen-cl rejects it ('Invalid argument: -q') and exits before the REPL starts — which made the stdin-eof case pass spuriously without ever testing EOF."
   },
 
