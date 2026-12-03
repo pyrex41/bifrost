@@ -72,19 +72,34 @@
     "hush_writes_file": true,
     "status": "production",
     "kernel": "43.7",
-    "kernels": {"43.4": {}},
+    "kernels": {
+      "43.4": {
+        "install": {
+          "git": "https://github.com/pyrex41/shen-cl",
+          "ref": "b4759cd82dd13e7f3ffaee402cee4c325c957dcd"
+        }
+      }
+    },
     "build": {
       "cwd": "../shen-cl",
-      "argv": ["make", "build-sbcl"],
+      "steps": [
+        ["make", "fetch"],
+        ["sh", "-ec", "d=.bifrost-bootstrap; n=shen-cl-v3.2.0-sources; if [ ! -x $d/$n/bin/sbcl/shen ]; then mkdir -p $d; curl -fsSL -o $d/$n.tar.gz https://github.com/Shen-Language/shen-cl/releases/download/v3.2.0/$n.tar.gz; if command -v sha256sum >/dev/null 2>&1; then got=$(sha256sum $d/$n.tar.gz); else got=$(shasum -a 256 $d/$n.tar.gz); fi; case $got in 444f562a7779ba7038b9dc39fe88108d6d75cc2e111036a8f27d3dc253b3d43e*) ;; *) echo 'shen-cl bootstrap: SHA-256 mismatch' >&2; exit 1;; esac; tar -xzf $d/$n.tar.gz -C $d; make -C $d/$n build-sbcl; fi"],
+        ["make", "precompile", "SHEN=.bifrost-bootstrap/shen-cl-v3.2.0-sources/bin/sbcl/shen"],
+        ["make", "build-sbcl"],
+        ["make", "precompile", "SHEN=bin/sbcl/shen"],
+        ["make", "build-sbcl"]
+      ],
       "out": "bin/sbcl/shen"
     },
     "install": {
       "method": "git-build",
       "package": "shen-cl",
-      "git": "https://github.com/pyrex41/shen-cl",
-      "needs": ["git", "make", "sbcl"]
+      "git": "https://github.com/Shen-Language/shen-cl",
+      "ref": "5bafcfc3f6556a3bafc4f469d509de42887544bd",
+      "needs": ["git", "make", "sbcl", "sh", "curl", "tar"]
     },
-    "_install_note": "Default method git-build (so a fork can be built). git remote / ref overridable via --git/--ref or $BIFROST_SHEN_CL_GIT / _REF; default is the pyrex41 fork. `--method brew` uses a 'shen-cl' Homebrew formula instead (not the corpus-validated fork; check its kernel with `bifrost impls --versions`). The launcher itself can point at any prebuilt fork binary via $BIFROST_SHEN_CL. BOOTSTRAP: a fresh clone has no kernel/ or compiled/ tree, so before `make build-sbcl` you must run `make fetch` (scripts/fetch-kernel.sh: downloads the configured ShenOSKernel archive from Shen-Language/shen-sources and verifies its SHA-256) and then `make precompile SHEN=<path to any working Shen launcher, e.g. a built shen-go>` -- precompiling the kernel requires an already-working Shen. `bifrost install shen-cl` runs only the final build step, so on a first-ever install do the fetch+precompile once by hand (see the shen-cl README).",
+    "_install_note": "git-build. 43.7 builds Shen-Language/shen-cl; 43.4 (SHEN_KERNEL=43.4) builds the pyrex41 fork's v3.3.0 release, whose kernel is 43.4. Both are pinned by commit. The build fetches the kernel, builds the checksummed v3.2.0 source release as a bootstrap in .bifrost-bootstrap/, then precompiles and self-hosts. Override with --git/--ref or $BIFROST_SHEN_CL_GIT / _REF. `--method brew` uses a 'shen-cl' Homebrew formula instead (check its kernel with `bifrost impls --versions`).",
     "_repl_note": "Bare {bin} (no args) enters the REPL. Do NOT pass -q here: -q is only valid after the eval/script subcommand; as a bare first arg shen-cl rejects it ('Invalid argument: -q') and exits before the REPL starts — which made the stdin-eof case pass spuriously without ever testing EOF."
   },
 

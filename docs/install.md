@@ -48,13 +48,22 @@ current (the adapter's `kernel` is `42.2`).
   published. Bifrost also finds
   a matching `shen` launcher on `PATH`. Set `BIFROST_SHEN_LUA` to the rock's
   launcher when a sibling checkout is present and you want to use the rock.
-- **shen-cl** — a fresh clone has no `kernel/` or `compiled/`. Bootstrap once:
+- **shen-cl** — pinned by commit. On 43.7 it builds the official
+  [Shen-Language/shen-cl](https://github.com/Shen-Language/shen-cl); with
+  `SHEN_KERNEL=43.4` it builds the pyrex41 fork's v3.3.0 release, whose kernel
+  is 43.4. The
+  build fetches the kernel, builds the checksummed v3.2.0 source release as a
+  bootstrap, then precompiles and self-hosts. Needs `sbcl`, `make`, `sh`,
+  `curl` and `tar`. It moves an existing `../shen-cl` checkout to the pin.
 
-  ```bash
-  make fetch                       # scripts/fetch-kernel.sh: ShenOSKernel-42.2, SHA-256 checked
-  make precompile SHEN=<any working Shen, e.g. a built shen-go>
-  bifrost install shen-cl          # make build-sbcl
-  ```
+  The official build lacks fixes the fork has: it keeps SBCL's default 2MB
+  stack and 1GB heap, so deep non-tail recursion fails; it cannot compile very
+  large forms on arm64
+  ([#74](https://github.com/Shen-Language/shen-cl/pull/74)); and a program that
+  reads `(stinput)` at the REPL to EOF ends the session
+  ([#72](https://github.com/Shen-Language/shen-cl/pull/72)). For the fork on
+  43.7, use
+  `bifrost install shen-cl --force --git https://github.com/pyrex41/shen-cl --ref 2eff0cd96555d7866e33e02b0c820b2f2c1e831f`.
 - **shen-scheme** — the default is a git-build of the **pyrex41 fork**: upstream
   tizoc/shen-scheme master (0.55; kernel 43.7, or 43.4 with `SHEN_KERNEL`)
   plus the two fork fixes the
@@ -86,10 +95,9 @@ Defaults assume sibling checkouts. Override with a project `adapters.json` or
 
 `SHEN_KERNEL=43.4` selects the older kernel for every step below ([kernels](kernels.md)).
 
-1. `bifrost install shen-go` — `git` + `go`; gives a Shen for step 3.
+1. `bifrost install shen-go` — `git` + `go`.
 2. `bifrost install shen-rust` (`cargo`; checks out its pinned commit), `ShenScript` (`node`/`npm`), `shen-lua` (`luajit`).
-3. shen-cl: clone, `make fetch`, `make precompile SHEN=<shen-go>`, then
-   `bifrost install shen-cl` (`sbcl`).
+3. `bifrost install shen-cl` (`sbcl`; no Shen needed).
 4. `shen-scheme` (git-build of the fork; `make` + C compiler + `curl`),
    `shen-julia`, `shen-swift`, `shen-truffle`.
 5. `bifrost install shen-jit` (git-build of v0.13 on kernel 43.7, or v0.5 with `SHEN_KERNEL=43.4`, pinned by commit; `make` + C

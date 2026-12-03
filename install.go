@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
@@ -218,6 +219,12 @@ func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref strin
 		if existed && !runStep([]string{"git", "-C", repoDir, "fetch", "--tags", "--quiet", "origin"}, "", nil) {
 			return false
 		}
+		// A pinned commit may be absent from the checkout's origin: the pin is
+		// in another repository (shen-cl's kernels), or only on a pull request.
+		if isCommitID(ref) && git != "" && !hasCommit(repoDir, ref) &&
+			!runStep([]string{"git", "-C", repoDir, "fetch", "--quiet", git, ref}, "", nil) {
+			return false
+		}
 		if !runStep([]string{"git", "-C", repoDir, "checkout", ref}, "", nil) {
 			return false
 		}
@@ -236,6 +243,19 @@ func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref strin
 		}
 	}
 	return true
+}
+
+// isCommitID reports whether ref is a full commit ID rather than a name.
+func isCommitID(ref string) bool {
+	if len(ref) != 40 {
+		return false
+	}
+	_, err := hex.DecodeString(ref)
+	return err == nil
+}
+
+func hasCommit(repoDir, id string) bool {
+	return exec.Command("git", "-C", repoDir, "cat-file", "-e", id+"^{commit}").Run() == nil
 }
 
 // cmdBuild delegates to the Yggdrasil CLI to shake and build an artifact.
