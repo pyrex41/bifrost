@@ -50,15 +50,19 @@ current (the adapter's `kernel` is `42.2`).
   launcher when a sibling checkout is present and you want to use the rock.
 - **shen-cl** — pinned by commit. On 43.7 it builds the official
   [Shen-Language/shen-cl](https://github.com/Shen-Language/shen-cl); with
-  `SHEN_KERNEL=43.4` it builds the pyrex41 fork, which keeps that kernel. The
+  `SHEN_KERNEL=43.4` it builds the pyrex41 fork's v3.3.0 release, whose kernel
+  is 43.4. The
   build fetches the kernel, builds the checksummed v3.2.0 source release as a
   bootstrap, then precompiles and self-hosts. Needs `sbcl`, `make`, `sh`,
   `curl` and `tar`. It moves an existing `../shen-cl` checkout to the pin.
 
   The official build lacks fixes the fork has: it keeps SBCL's default 2MB
   stack and 1GB heap, so deep non-tail recursion fails; it cannot compile very
-  large forms on arm64; and a program that reads `(stinput)` at the REPL to EOF
-  ends the session. For the fork on 43.7, use
+  large forms on arm64
+  ([#74](https://github.com/Shen-Language/shen-cl/pull/74)); and a program that
+  reads `(stinput)` at the REPL to EOF ends the session
+  ([#72](https://github.com/Shen-Language/shen-cl/pull/72)). For the fork on
+  43.7, use
   `bifrost install shen-cl --force --git https://github.com/pyrex41/shen-cl --ref 2eff0cd96555d7866e33e02b0c820b2f2c1e831f`.
 - **shen-scheme** — the default is a git-build of the **pyrex41 fork**: upstream
   tizoc/shen-scheme master (0.55; kernel 43.7, or 43.4 with `SHEN_KERNEL`)
