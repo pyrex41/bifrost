@@ -68,8 +68,24 @@ with `bifrost install` to 43.7, to 43.4 and back.
 `--ref 2eff0cd96555d7866e33e02b0c820b2f2c1e831f` with the fork's `--git` then
 rebuilt the fork on 43.7.
 
-The official build lacks some fork fixes ([install](install.md)). Checked on the
-same upstream file tree: a 100,000-deep non-tail recursion exhausts the stack on
-the official build and runs on the fork's 3.4.0.
+The official build keeps SBCL's default 2MB stack ([install](install.md)): a
+100,000-deep non-tail recursion exhausts it on the official build and runs on the
+fork's 3.4.0. That check was made at `5bafcfc`.
 
 Not run: Linux and Windows installs.
+
+## shen-cl pin moved to 8c6dcdf
+
+2026-12-03, macOS arm64, SBCL 2.6.7. The default shen-cl pin is now `8c6dcdf`, upstream master after
+[#72](https://github.com/Shen-Language/shen-cl/pull/72),
+[#75](https://github.com/Shen-Language/shen-cl/pull/75) and
+[#74](https://github.com/Shen-Language/shen-cl/pull/74) merged. One clean directory was first installed at
+the previous pin `5bafcfc`, then moved with `bifrost install` to 43.7, 43.4 and back to 43.7.
+
+| check | 43.7, both times | 43.4 (fork v3.3.0) |
+|---|---|---|
+| corpus, shen-cl only | 81 pass, 1 known divergence, 0 fail | same |
+| Yggdrasil stage 1 against Shen/JIT | byte-identical | byte-identical on the second try |
+
+On the first switch to 43.4 the Shen/JIT host did not report kernel 43.4 and the stage 1 check failed; rebuilding it the
+same way worked, as noted above. Not run: Linux and Windows installs.
