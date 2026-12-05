@@ -47,6 +47,8 @@ jobs:
           - {version: "0.11", kernel: "43.7", sha256: 08c44e320e5be3f5b008a01e90c8595869c5bcbf2cd468ff47bf9000c3b8b210}
           - {version: "0.12", kernel: "43.7"}
           - {version: "0.13", kernel: "43.7", sha256: 6dc45fd9e854d794560e71b93dc32afd3f977471de1da8a38889c373448b35f2}
+          - {version: "0.14", kernel: "43.7", sha256: 6206d97c077335c1fbd91e59f5420fc6f9347c69272de4b544c14b549e9c428a}
+          - {version: "0.15", kernel: "43.7", sha256: 15b8218b9547222199aeae76e6cc39e3cc77eb5936a6c1fbd38f42c9f920171d}
     env:
       SHEN_JIT_VERSION: ${{ matrix.version }}
       SHEN_JIT_SHA256: ${{ matrix.sha256 }}
