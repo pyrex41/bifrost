@@ -466,5 +466,31 @@
     },
     "_install_note": "git-build pins upstream releases by commit, as a tag can move: v0.13 (kernel 43.7), or v0.5 (kernel 43.4) with SHEN_KERNEL=43.4. make deps fetches the checksummed kernel and the earlier Shen/JIT release that builds this one; that release exists for macOS arm64, Linux x86-64 and arm64, and Windows x86-64. Both kernels build in ../shen-jit, so use --force to switch. A release archive's shen-jit is a single file: set BIFROST_SHEN_JIT to it instead of building.",
     "_note": "Baseline JIT port by tizoc (Bruno Deferrari), on community ShenOSKernel from Shen-Language/shen-sources. --version prints the kernel, port and implementation, e.g. '43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))'. It uses the kernel's pr, so -q (*hush*) also silences writes to files."
+  },
+  "shen-wasm": {
+    "env": "BIFROST_SHEN_WASM",
+    "default_paths": [
+      "../shen-wasm/scripts/shen-wasm-cli.mjs"
+    ],
+    "eval":   ["{bin}", "eval", "{expr}"],
+    "script": ["{bin}", "run", "{file}"],
+    "repl":   ["{bin}", "repl"],
+    "hush_writes_file": true,
+    "status": "experimental",
+    "kernel": "43.7",
+    "build": {
+      "cwd": "../shen-wasm",
+      "steps": [
+        ["npm", "install", "--no-audit", "--no-fund"],
+        ["npm", "run", "bootstrap:shen"]
+      ],
+      "out": "scripts/shen-wasm-cli.mjs"
+    },
+    "install": {
+      "method": "git-build",
+      "git": "https://github.com/pyrex41/shen-wasm",
+      "needs": ["git", "node", "npm"]
+    },
+    "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm install` + `npm run bootstrap:shen` (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
   }
 }
