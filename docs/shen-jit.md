@@ -19,7 +19,7 @@ bifrost build prog.shen out/ --target jit --run
 ```
 
 `bifrost --shake` and `bifrost build` go through Yggdrasil. In the updated Yggdrasil checkout, its
-kernel is 43.7 and Shen/JIT v0.11 is its pinned stage-1 host; the shaker refuses a host
+kernel is 43.7 and Shen/JIT v0.18 is its pinned stage-1 host; the shaker refuses a host
 on any other kernel. The `--heavy` `yggdrasil-shake-parity` case therefore runs on the
 adapters declaring 43.7. A program that redefines a function
 is a capability SKIP on `jit`, as is `--shake` on a machine with no 43.7 host.
@@ -27,8 +27,8 @@ is a capability SKIP on `jit`, as is `--shake` on a machine with no 43.7 host.
 ## Results
 
 The [43.4 qualification](ports-43.4.md) has the run across every port, made on v0.5. CI
-builds v0.11 from its source tarball and v0.12 from its pinned commit and runs the corpus and the agent skills' examples on
-both, on Ubuntu 24.04. On 2026-11-09, on macOS arm64 with Yggdrasil v0.2.0,
+builds v0.11 from its source tarball and v0.12 and v0.18 from pinned commits, and runs the corpus and the agent skills' examples on
+each, on Ubuntu 24.04. On 2026-11-09, on macOS arm64 with Yggdrasil v0.2.0,
 `yggdrasil-shake-parity` was byte-identical on Shen/JIT and shen-scheme, before the other
 ports moved to 43.4, and `--shake`
 passed on the `jit` and `go` targets.

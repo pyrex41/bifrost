@@ -269,7 +269,7 @@ func TestShenJitAdapter(t *testing.T) {
 			}
 		}
 	}
-	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "8eef99690ea6c4a1aae7f8996c2232dbc86773c6" ||
+	if cfg.Install == nil || cfg.Install.Method != "git-build" || cfg.Install.Ref != "7a33824e4aacdc95889ac234cf9242adbb3da524" ||
 		cfg.Install.Git != "https://github.com/tizoc/shen-jit" {
 		t.Fatalf("unexpected shen-jit install: %#v", cfg.Install)
 	}

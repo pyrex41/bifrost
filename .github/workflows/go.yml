@@ -35,8 +35,8 @@ jobs:
           ./bifrost_bin impls
           ./bifrost_bin --list
 
-  # The one lane that runs a real port: the release's source tarball needs only
-  # a C compiler, and shen-jit is the adapter this repo's release is about.
+  # The one lane that runs a real port: exercise Shen/JIT releases as well as
+  # the current pinned checkout.
   shen-jit:
     runs-on: ubuntu-24.04
     strategy:
@@ -47,6 +47,7 @@ jobs:
           - {version: "0.11", kernel: "43.7", sha256: 08c44e320e5be3f5b008a01e90c8595869c5bcbf2cd468ff47bf9000c3b8b210}
           - {version: "0.12", kernel: "43.7"}
           - {version: "0.13", kernel: "43.7", sha256: 6dc45fd9e854d794560e71b93dc32afd3f977471de1da8a38889c373448b35f2}
+          - {version: "0.18", kernel: "43.7"}
     env:
       SHEN_JIT_VERSION: ${{ matrix.version }}
       SHEN_JIT_SHA256: ${{ matrix.sha256 }}
@@ -55,11 +56,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
-      - name: Build Shen/JIT from the pinned tarball
+      - name: Build the pinned Shen/JIT version
         run: |
-          if [ "$SHEN_JIT_VERSION" = 0.12 ]; then
+          if [ "$SHEN_JIT_VERSION" = 0.12 ] || [ "$SHEN_JIT_VERSION" = 0.18 ]; then
             git clone https://github.com/tizoc/shen-jit.git "$RUNNER_TEMP/shen-jit"
-            git -C "$RUNNER_TEMP/shen-jit" checkout 02c7dd31ff9402c1e00f6bd2823bca591d5ddbb5
+            case "$SHEN_JIT_VERSION" in
+              0.12) ref=02c7dd31ff9402c1e00f6bd2823bca591d5ddbb5 ;;
+              0.18) ref=7a33824e4aacdc95889ac234cf9242adbb3da524 ;;
+            esac
+            git -C "$RUNNER_TEMP/shen-jit" checkout "$ref"
             make -C "$RUNNER_TEMP/shen-jit" deps
             make -C "$RUNNER_TEMP/shen-jit"
             exit 0

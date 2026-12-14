@@ -461,11 +461,11 @@
       "method": "git-build",
       "package": "shen-jit",
       "git": "https://github.com/tizoc/shen-jit",
-      "ref": "8eef99690ea6c4a1aae7f8996c2232dbc86773c6",
+      "ref": "7a33824e4aacdc95889ac234cf9242adbb3da524",
       "needs": ["git", "make", "cc", "curl", "tar"]
     },
-    "_install_note": "git-build pins upstream releases by commit, as a tag can move: v0.13 (kernel 43.7), or v0.5 (kernel 43.4) with SHEN_KERNEL=43.4. make deps fetches the checksummed kernel and the earlier Shen/JIT release that builds this one; that release exists for macOS arm64, Linux x86-64 and arm64, and Windows x86-64. Both kernels build in ../shen-jit, so use --force to switch. A release archive's shen-jit is a single file: set BIFROST_SHEN_JIT to it instead of building.",
-    "_note": "Baseline JIT port by tizoc (Bruno Deferrari), on community ShenOSKernel from Shen-Language/shen-sources. --version prints the kernel, port and implementation, e.g. '43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))'. It uses the kernel's pr, so -q (*hush*) also silences writes to files."
+    "_install_note": "git-build pins upstream releases by commit, as a tag can move: v0.18 (kernel 43.7), or v0.5 (kernel 43.4) with SHEN_KERNEL=43.4. make deps fetches the checksummed kernel and the earlier Shen/JIT release that builds this one; that release exists for macOS arm64, Linux x86-64 and arm64, and Windows x86-64. Both kernels build in ../shen-jit, so use --force to switch. A release archive's shen-jit is a single file: set BIFROST_SHEN_JIT to it instead of building.",
+    "_note": "Baseline JIT port by tizoc (Bruno Deferrari), on community ShenOSKernel from Shen-Language/shen-sources. --version prints the kernel, port and implementation, e.g. '43.7 (port (\"native\" \"0.18\") implementation (\"shen-jit\" \"0.18\"))'. It uses the kernel's pr, so -q (*hush*) also silences writes to files."
   },
   "shen-wasm": {
     "env": "BIFROST_SHEN_WASM",

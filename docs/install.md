@@ -100,7 +100,7 @@ Defaults assume sibling checkouts. Override with a project `adapters.json` or
 3. `bifrost install shen-cl` (`sbcl`; no Shen needed).
 4. `shen-scheme` (git-build of the fork; `make` + C compiler + `curl`),
    `shen-julia`, `shen-swift`, `shen-truffle`.
-5. `bifrost install shen-jit` (git-build of v0.13 on kernel 43.7, or v0.5 with `SHEN_KERNEL=43.4`, pinned by commit; `make` + C
+5. `bifrost install shen-jit` (git-build of v0.18 on kernel 43.7, or v0.5 with `SHEN_KERNEL=43.4`, pinned by commit; `make` + C
    compiler + `curl` + `tar`). A release archive's `shen-jit` is one file: `$BIFROST_SHEN_JIT`
    can point at it instead. It needs nothing from the steps above. It is also Yggdrasil's
    default stage-1 host; Yggdrasil shakes on the host's kernel.
