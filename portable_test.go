@@ -483,6 +483,7 @@ func TestKnownDivergenceTablePinsBuckets(t *testing.T) {
 // The shaker refuses a host on another kernel, so a parity case limited to 43.2
 // must not run one and report its refusal as a failure.
 func TestYggdrasilParityHonoursKernels(t *testing.T) {
+	t.Setenv("BIFROST_PARITY_USER_KL", "")
 	cfg := Adapter{Kernel: "43.1"}
 	c := aCase{Name: "t", Expect: "yggdrasil-parity", Kernels: []string{"43.2"}}
 	res := runYggdrasilParity(c, map[string]Impl{"old-port": {Cfg: cfg}})
@@ -523,5 +524,26 @@ func TestHushTableCoversEveryAdapter(t *testing.T) {
 		if _, ok := table[n]; !ok {
 			t.Errorf("%s has no row in the hush table", n)
 		}
+	}
+}
+
+func TestWasmMatrixTransport(t *testing.T) {
+	raw := "first\nloaded\nbifrost.end\nbifrost.end\n"
+	got := matrixObservation(runResult{Out: raw}, true, false, nil)
+	if got.Raw != raw || got.Norm != "first\nloaded\nbifrost.end" {
+		t.Fatal(got)
+	}
+	got = matrixObservation(runResult{Out: "broken"}, true, false, nil)
+	if got.ProtocolError == "" || got.Timeout {
+		t.Fatal(got)
+	}
+	for _, quoted := range []bool{false, true} {
+		got = matrixObservation(runResult{Out: "\"foobar\"\n"}, false, quoted, nil)
+		if (got.Norm == "foobar") != quoted {
+			t.Fatal(got)
+		}
+	}
+	if subTokens("{literal}", map[string]string{"{literal}": "{bin}", "{bin}": "x"}) != "{bin}" {
+		t.Fatal("argument data treated as a template")
 	}
 }

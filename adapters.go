@@ -48,6 +48,8 @@ type Adapter struct {
 	Script         []string `json:"script"`
 	Version        []string `json:"version"`
 	Repl           []string `json:"repl"`
+	MatrixScript   []string `json:"matrix_script"`
+	QuotedEval     bool     `json:"quoted_eval"`
 	HushWritesFile bool     `json:"hush_writes_file"`
 	Status         string   `json:"status"`
 	Kernel         string   `json:"kernel"` // default, or the one SHEN_KERNEL selected
@@ -263,7 +265,7 @@ func (a *Adapters) discover(restrict map[string]bool) (map[string]Impl, map[stri
 			}
 			skipped[name] = fmt.Sprintf("launcher not found (set $%s or build it)", env)
 		} else {
-			available[name] = Impl{Name: name, Cfg: cfg, Bin: bin}
+			available[name] = resolvedImpl(name, cfg, bin)
 		}
 	}
 	return available, skipped
@@ -282,5 +284,17 @@ func (a *Adapters) resolveOne(name string) (Impl, error) {
 	if bin == "" {
 		return Impl{}, fmt.Errorf("%s is not available; prefer: bifrost env %s -- bifrost <command>", name, name)
 	}
-	return Impl{Name: name, Cfg: cfg, Bin: bin}, nil
+	return resolvedImpl(name, cfg, bin), nil
+}
+
+// The Wasm CLI imports TypeScript. Resolve its own dependency independent
+// of the caller's PATH and the cwd used for a matrix case.
+func resolvedImpl(name string, cfg Adapter, bin string) Impl {
+	if name == "shen-wasm" && len(cfg.Launcher) == 0 && filepath.Base(bin) == "shen-wasm-cli.mjs" {
+		cli := filepath.Join(filepath.Dir(filepath.Dir(bin)), "node_modules", "tsx", "dist", "cli.mjs")
+		if fileNonEmpty(cli) {
+			cfg.Launcher = []string{"node", cli, "--stack-size=4000"}
+		}
+	}
+	return Impl{Name: name, Cfg: cfg, Bin: bin}
 }

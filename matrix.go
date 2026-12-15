@@ -171,12 +171,13 @@ func (s suite) cwdFor(c aCase) string {
 }
 
 type implResult struct {
-	Raw     string
-	Norm    string
-	Status  string // PASS | FAIL | DIVERGE | SKIP
-	Timeout bool
-	Rc      int
-	Ok      bool // for version/clean-exit/marker per-impl checks
+	ProtocolError string
+	Raw           string
+	Norm          string
+	Status        string // PASS | FAIL | DIVERGE | SKIP
+	Timeout       bool
+	Rc            int
+	Ok            bool // for version/clean-exit/marker per-impl checks
 }
 
 type caseResult struct {
@@ -201,9 +202,33 @@ func runCaseOnImpl(im Impl, c aCase, s suite, programsDir string, heavyTimeout t
 		r := runInvocation(buildArgv(im, c, programsDir), to, true, cwd)
 		return &implResult{Raw: r.Out, Norm: normalize(r.Out, s.ExtraPrefixes), Ok: !r.Timeout, Timeout: r.Timeout, Rc: r.Rc}
 	default: // eval / script
+		script := c.Mode == "script" && len(im.Cfg.MatrixScript) > 0
+		if script {
+			im.Cfg.Script = im.Cfg.MatrixScript
+		}
 		r := runInvocation(buildArgv(im, c, programsDir), to, false, cwd)
-		return resultFromInvocation(r, s.ExtraPrefixes)
+		return matrixObservation(r, script, c.Mode == "eval" && im.Cfg.QuotedEval, s.ExtraPrefixes)
 	}
+}
+
+// Preserve raw evidence. Only the matrix adapter decodes the Wasm CLI framing.
+func matrixObservation(r runResult, script, quoted bool, prefixes []string) *implResult {
+	raw := r.Out
+	if script && r.Rc == 0 && !r.Timeout {
+		if !strings.HasSuffix(raw, "bifrost.end\n") {
+			return &implResult{Raw: raw, ProtocolError: "missing script completion marker", Rc: r.Rc}
+		}
+		r.Out = strings.TrimSuffix(raw, "bifrost.end\n")
+	}
+	if quoted && r.Rc == 0 {
+		text := strings.TrimSuffix(r.Out, "\n")
+		if len(text) >= 2 && text[0] == '"' && text[len(text)-1] == '"' {
+			r.Out = text[1 : len(text)-1]
+		}
+	}
+	result := resultFromInvocation(r, prefixes)
+	result.Raw = raw
+	return result
 }
 
 func resultFromInvocation(r runResult, extraPrefixes []string) *implResult {
@@ -251,7 +276,15 @@ func evaluateCase(c aCase, available map[string]Impl, s suite, programsDir strin
 	for name, im := range available {
 		results[name] = runCaseOnImpl(im, c, s, programsDir, heavyTimeout)
 	}
-	return judgeCase(c, results)
+	res := judgeCase(c, results)
+	for _, name := range sortedKeys(results) {
+		if reason := results[name].ProtocolError; reason != "" {
+			results[name].Status = "FAIL"
+			res.Verdict = "FAIL"
+			res.Detail += fmt.Sprintf(" %s: %s", name, reason)
+		}
+	}
+	return res
 }
 
 func setAll(m map[string]*implResult, status string) {

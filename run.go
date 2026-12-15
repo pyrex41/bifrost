@@ -78,10 +78,11 @@ func wrapExecutableFor(argv []string, windows bool) []string {
 }
 
 func subTokens(tok string, subs map[string]string) string {
+	var pairs []string
 	for k, v := range subs {
-		tok = strings.ReplaceAll(tok, k, v)
+		pairs = append(pairs, k, v)
 	}
-	return tok
+	return strings.NewReplacer(pairs...).Replace(tok)
 }
 
 // launcherArgv applies an adapter's optional command prefix (for example
@@ -273,6 +274,13 @@ func buildArgv(impl Impl, c aCase, programsDir string) []string {
 		}
 		abs, _ := filepath.Abs(prog)
 		subs["{file}"] = abs
+		if len(impl.Cfg.MatrixScript) > 0 {
+			parts := strings.Split(abs, "\"")
+			subs["{literal}"] = "\"" + strings.Join(parts, "\" (n->string 34) \"") + "\""
+			if len(parts) > 1 {
+				subs["{literal}"] = "(@s " + subs["{literal}"] + ")"
+			}
+		}
 		tmpl = impl.Cfg.Script
 	case "version":
 		tmpl = impl.Cfg.Version
