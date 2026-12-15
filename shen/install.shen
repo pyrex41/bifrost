@@ -31,3 +31,34 @@
          Plan (bf.backend Method (if (= Package "") Name Package) Lua Version)
          Tools (if (= Method Default) Needs (hd Plan))
          [Method Tools (hd (tl Plan))]))
+
+(define bf.skill-selection
+  All [] -> All
+  All [X | Xs] -> (bf.skill-validate All [X | Xs] [X | Xs]))
+
+(define bf.skill-validate
+  _ [] Original -> Original
+  All [X | Xs] Original -> (bf.skill-validate All Xs Original) where (element? X All)
+  _ [X | _] _ -> [unknown X])
+
+(define bf.skill-path
+  "claude" _ -> ".claude/skills"
+  "codex" _ -> ".agents/skills"
+  "pi" true -> ".pi/skills"
+  "pi" false -> ".pi/agent/skills"
+  "opencode" true -> ".opencode/skills"
+  "opencode" false -> ".config/opencode/skills"
+  _ _ -> "")
+
+(define bf.skill-targets
+  [] _ -> []
+  [T | Ts] Project -> [[T (bf.skill-path T Project)] | (bf.skill-targets Ts Project)])
+
+(define bf.skill-plan
+  "" _ _ -> missing
+  "raw" _ "" -> missing-dir
+  "raw" _ Dir -> [["raw" Dir]]
+  _ _ Dir -> unexpected-dir where (not (= Dir ""))
+  "all" P _ -> (bf.skill-targets ["claude" "codex" "pi" "opencode"] P)
+  T P _ -> unknown where (= "" (bf.skill-path T P))
+  T P _ -> (bf.skill-targets [T] P))

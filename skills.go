@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // The agent skills ride in the binary, so `bifrost skills install` works from a
@@ -26,18 +28,6 @@ func skillsRoot() fs.FS {
 	}
 	return sub
 }
-
-// skillTargets maps each harness to where it discovers skills, globally (under
-// $HOME) and per project (under --project DIR). raw has no convention: it
-// writes the Markdown files alone into --dir.
-var skillTargets = map[string]struct{ global, project string }{
-	"claude":   {".claude/skills", ".claude/skills"},
-	"codex":    {".agents/skills", ".agents/skills"},
-	"pi":       {".pi/agent/skills", ".pi/skills"},
-	"opencode": {".config/opencode/skills", ".opencode/skills"},
-}
-
-var skillTargetOrder = []string{"claude", "codex", "pi", "opencode"}
 
 // skillNames lists the skills in fsys: each top-level directory that holds a
 // SKILL.md.
@@ -139,57 +129,43 @@ func cmdSkillsInstall(rest []string) int {
 	if !ok {
 		return 2
 	}
-	var dests []skillDest
-	switch *target {
-	case "":
-		fmt.Fprint(os.Stderr, "bifrost skills install: need --target\n"+skillsUsage)
-		return 2
-	case "raw":
-		if *dir == "" {
+	plan := shenCall("bf.skill-plan", kl.MakeString(*target), controllerBool(*project != ""), kl.MakeString(*dir))
+	base := *project
+	if base == "" && *target != "" && *dir == "" && *target != "raw" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bifrost skills install:", err)
+			return 2
+		}
+		base = home
+	}
+	if kl.IsSymbol(plan) {
+		switch kl.GetSymbol(plan) {
+		case "missing":
+			fmt.Fprint(os.Stderr, "bifrost skills install: need --target\n"+skillsUsage)
+		case "missing-dir":
 			fmt.Fprintln(os.Stderr, "bifrost skills install: --target raw needs --dir DIR")
-			return 2
-		}
-		dests = []skillDest{{"raw", *dir, true}}
-	default:
-		if *dir != "" {
+		case "unexpected-dir":
 			fmt.Fprintln(os.Stderr, "bifrost skills install: --dir is only for --target raw; use --project")
-			return 2
+		default:
+			fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", *target, skillsUsage)
 		}
-		targets := []string{*target}
-		if *target == "all" {
-			targets = skillTargetOrder
-		}
-		base := *project
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "bifrost skills install:", err)
-				return 2
-			}
-			base = home
-		}
-		for _, t := range targets {
-			spec, ok := skillTargets[t]
-			if !ok {
-				fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", t, skillsUsage)
-				return 2
-			}
-			sub := spec.global
-			if *project != "" {
-				sub = spec.project
-			}
-			dests = append(dests, skillDest{t, filepath.Join(base, filepath.FromSlash(sub)), false})
-		}
+		return 2
 	}
 	rc := 0
-	for _, d := range dests {
+	for _, row := range kl.ListToSlice(plan) {
+		pair := stringList(row)
+		name, root := pair[0], pair[1]
+		if name != "raw" {
+			root = filepath.Join(base, filepath.FromSlash(root))
+		}
 		for _, n := range names {
-			to := filepath.Join(d.root, n)
+			to := filepath.Join(root, n)
 			if *dry {
 				fmt.Printf("would install %s -> %s\n", n, to)
 			}
-			if err := installSkill(skillsRoot(), n, to, d.mdOnly, *force, *dry); err != nil {
-				fmt.Fprintf(os.Stderr, "bifrost skills install: %s: %v\n", d.target, err)
+			if err := installSkill(skillsRoot(), n, to, name == "raw", *force, *dry); err != nil {
+				fmt.Fprintf(os.Stderr, "bifrost skills install: %s: %v\n", name, err)
 				rc = 1
 				continue
 			}
@@ -201,28 +177,15 @@ func cmdSkillsInstall(rest []string) int {
 	return rc
 }
 
-type skillDest struct {
-	target string
-	root   string
-	mdOnly bool
-}
-
 func selectSkills(fsys fs.FS, args []string) ([]string, bool) {
 	all := skillNames(fsys)
-	if len(args) == 0 {
-		return all, true
+	selection := shenCall("bf.skill-selection", shenStrings(all), shenStrings(args))
+	result := kl.ListToSlice(selection)
+	if len(result) > 0 && kl.IsSymbol(result[0]) {
+		fmt.Fprintf(os.Stderr, "bifrost skills: no skill %q (have: %s)\n", kl.GetString(result[1]), strings.Join(all, ", "))
+		return nil, false
 	}
-	known := map[string]bool{}
-	for _, n := range all {
-		known[n] = true
-	}
-	for _, a := range args {
-		if !known[a] {
-			fmt.Fprintf(os.Stderr, "bifrost skills: no skill %q (have: %s)\n", a, strings.Join(all, ", "))
-			return nil, false
-		}
-	}
-	return args, true
+	return stringList(selection), true
 }
 
 // installSkill copies NAME from fsys into dest. An existing dest is left

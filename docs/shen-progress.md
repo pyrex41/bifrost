@@ -43,3 +43,42 @@ same read-file forms through shen.shen->kl and eval-kl, suppressing the
 loader's value echoes while preserving program output. The final sentinel
 is required. Interactive and raw commands still use the port CLI directly.
 The GitHub parity job uses upstream Scheme 0.55 only for artifact comparison.
+
+## Paired measurement at 0c2a67b and d58688b
+
+Compared Bifrost cc1a376 and Yggdrasil f05ae38 with the revisions above
+on macOS arm64 with Go 1.27.3. Use qualification/build-pair.sh and
+qualification/run.py with --repeat 8 and Shen/JIT 0.16 (43.7).
+Each build was repeated from separate archives with CGO disabled, stripped
+symbols, trimmed paths and VCS stamping disabled. Each pair reproduced
+byte for byte. These are fresh processes on a warm machine, including
+timing wrapper overhead. Values are medians. RSS is the process peak
+reported by time, not summed memory across a process tree.
+
+| Command | Old ms | New ms | Old KiB | New KiB |
+|---|---:|---:|---:|---:|
+| Bifrost matrix |624.06|632.73|11104|13976|
+| Bifrost list |9.41|12.17|6520|10024|
+| No ports |9.62|11.16|6512|9928|
+| Bad suite |9.21|11.10|5688|9280|
+| Yggdrasil check with JIT |36.01|37.25|33552|34400|
+| No arguments |9.20|9.35|4864|6104|
+| Bad command |9.08|9.73|4904|6096|
+| Missing host |10.52|11.83|6560|7616|
+
+All eight comparisons passed across eight repetitions. Both emitted
+Fibonacci programs ran and returned 55. Matrix throughput moved from
+115.45 to 113.80 executed cases/s (72 executed per run). These samples
+do not establish statistical significance or built-in host performance.
+
+| Footprint | Bifrost old → new | Yggdrasil old → new |
+|---|---:|---:|
+| Executable bytes |3559682 → 4588898|3515778 → 4594898|
+| Root Go lines excluding tests |3522 → 3740|1106 → 1173|
+| Handwritten application Shen lines |0 → 224|3610 → 3660|
+
+Counts exclude test programs and generated KLambda. Both embed Shen/Go
+v1.9.0. This intermediate migration increased native code and binary size.
+Bifrost pays a visible cost even on short commands that initialize the VM.
+The matrix comparison alone would miss it. Yggdrasil retains its full
+kernel for dynamic evaluation. Further reductions remain open.
