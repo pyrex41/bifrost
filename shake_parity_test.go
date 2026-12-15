@@ -90,3 +90,32 @@ func TestStrictMissingHosts(t *testing.T) {
 		t.Fatal("empty comparison passed")
 	}
 }
+
+func TestStrictParityReadsEntireUserRecord(t *testing.T) {
+	dir := t.TempDir()
+	put := func(name, data string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manifest := filepath.Join(dir, "yggdrasil.manifest")
+	put("yggdrasil.manifest", `("yggdrasil-manifest" 4)("user" "first.kl" "second.kl")`)
+	put("first.kl", `(defun first () 1)`)
+	if _, err := readUserArtifacts(dir, manifest); err == nil {
+		t.Fatal("missing second program passed")
+	}
+	put("second.kl", `(defun second () 2)`)
+	before, err := readUserArtifacts(dir, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	put("second.kl", `(defun second () 3)`)
+	after, err := readUserArtifacts(dir, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sameScope(before, after) {
+		t.Fatal("changed second program passed")
+	}
+}

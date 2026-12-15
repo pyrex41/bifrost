@@ -491,8 +491,17 @@ func readUserArtifacts(dir, manifestPath string) (map[string]string, error) {
 	}
 	declared := map[string]bool{}
 	for _, form := range root.list {
-		if len(form.list) >= 2 && strings.Trim(form.list[0].atom, "\"") == "user" && form.list[1].atom != "" {
-			name := strings.Trim(form.list[1].atom, "\"")
+		if len(form.list) == 0 || form.list[0].atom != `"user"` {
+			continue
+		}
+		if len(form.list) < 2 {
+			return nil, fmt.Errorf("empty user record")
+		}
+		for _, item := range form.list[1:] {
+			if !strings.HasPrefix(item.atom, `"`) || !strings.HasSuffix(item.atom, `"`) {
+				return nil, fmt.Errorf("invalid user artifact")
+			}
+			name := strings.Trim(item.atom, `"`)
 			if name == "kernel.kl" || !filepath.IsLocal(name) || filepath.Base(name) != name || !strings.HasSuffix(name, ".kl") || declared[name] {
 				return nil, fmt.Errorf("invalid user artifact name")
 			}
