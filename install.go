@@ -104,10 +104,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	if spec == nil {
 		spec = &InstallSpec{}
 	}
-	meth := *method
-	if meth == "" {
-		meth = spec.Method
-	}
+	meth := shenInstallMethod(*method, spec)
 	if meth == "" {
 		env := cfg.Env
 		if env == "" {
@@ -118,12 +115,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	}
 	// The adapter's `needs` list describes its DEFAULT method; when --method
 	// overrides it, precheck the chosen backend's own tool instead.
-	needs := spec.Needs
-	if meth != spec.Method {
-		needs = map[string][]string{
-			"brew": {"brew"}, "npm": {"npm"}, "luarocks": {"luarocks"}, "git-build": {"git"},
-		}[meth]
-	}
+	needs := shenInstallNeeds(meth, spec)
 	for _, tool := range needs {
 		if _, err := exec.LookPath(tool); err != nil {
 			fmt.Fprintf(os.Stderr, "bifrost: %s needs %q on PATH to install via %s. Install %q first.\n", name, tool, meth, tool)

@@ -1,0 +1,92 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNormalizedKLIgnoresScopedGeneratedNames(t *testing.T) {
+	a := `(defun fib (V3925) (cond ((= 0 V3925) 0) (true (let W3926 (+ V3925 1) (let V3925 W3926 V3925)))))(defun g (V3927) V3927)`
+	b := `(defun fib (V901) (cond ((= 0 V901) 0) (true (let W77 (+ V901 1) (let V2 W77 V2)))))(defun g (V3) V3)`
+	if got, want := normalizedKL(a), normalizedKL(b); got != want {
+		t.Fatalf("alpha-renamed forms differ\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestParseKLRejectsMalformedAndHandlesMultipleForms(t *testing.T) {
+	if _, ok := parseKL(`(defun a () 1)(defun b () 2)`); !ok {
+		t.Fatal("multiple forms rejected")
+	}
+	if _, ok := parseKL(`(defun a () 1`); ok {
+		t.Fatal("unterminated form accepted")
+	}
+	if _, ok := parseKL(`(defun a () 1))`); ok {
+		t.Fatal("unmatched close accepted")
+	}
+}
+
+func TestNormalizedKLPreservesQuotedGeneratedNames(t *testing.T) {
+	a := `(defun f (V1) (list V1 "V3925" V3925))`
+	b := `(defun f (V2) (list V2 "V901" V901))`
+	if normalizedKL(a) == normalizedKL(b) {
+		t.Fatal("quoted or free generated names were incorrectly erased")
+	}
+}
+
+func TestSameStringMap(t *testing.T) {
+	if !sameStringMap(map[string]string{"fib.kl": "x"}, map[string]string{"fib.kl": "x"}) {
+		t.Fatal("equal artifact maps rejected")
+	}
+	if sameStringMap(map[string]string{"fib.kl": "x"}, map[string]string{"fib.kl": "y"}) {
+		t.Fatal("different artifact maps accepted")
+	}
+}
+
+func TestReadUserArtifactsRejectsFalsePassInputs(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, "yggdrasil.manifest")
+	if err := os.WriteFile(manifest, []byte(`("yggdrasil-manifest" 4)("user" "fib.kl")`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fib.kl"), []byte(`(defun fib (V1) V1)`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := readUserArtifacts(dir, manifest); err != nil || len(got) != 1 {
+		t.Fatalf("valid artifact rejected: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fib.kl"), []byte(`(defun fib (V1) V1`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUserArtifacts(dir, manifest); err == nil {
+		t.Fatal("malformed user artifact accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "fib.kl"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readUserArtifacts(dir, manifest); err == nil {
+		t.Fatal("empty user artifact accepted")
+	}
+}
+
+func TestScopePreservesFreeNamesAndShadowing(t *testing.T) {
+	a := `(defun f (V1) (lambda W2 (let V1 W2 (cons V1 W2))))`
+	b := `(defun f (V3) (lambda W4 (let V5 W4 (cons V5 W4))))`
+	if normalizedKL(a) != normalizedKL(b) {
+		t.Fatal("alpha-equivalent lambda rejected")
+	}
+	for _, bad := range []string{
+		`(defun f (V1) (lambda W2 (let V1 W2 (cons L2 W2))))`,
+		`(defun f (V1) (lambda W2 (let V1 V1 (cons V1 W2))))`,
+	} {
+		if normalizedKL(a) == normalizedKL(bad) {
+			t.Fatal("scope change accepted")
+		}
+	}
+}
+func TestStrictMissingHosts(t *testing.T) {
+	t.Setenv("BIFROST_PARITY_USER_KL", "1")
+	if runYggdrasilParity(aCase{}, nil).Verdict != "FAIL" {
+		t.Fatal("empty comparison passed")
+	}
+}

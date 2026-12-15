@@ -48,23 +48,23 @@ func readPin(path string) string {
 // resolveActiveImpl: --impl override > ./.bifrost-impl > global pin > default
 // (shen-cl if present, else first available in implOrder). Returns (name, source).
 func resolveActiveImpl(a *Adapters, override string) (string, string) {
-	if override != "" {
-		return override, "--impl"
-	}
 	cwd, _ := os.Getwd()
-	if p := readPin(filepath.Join(cwd, projectPin)); p != "" {
-		return p, projectPin
+	project, global := "", ""
+	if override == "" {
+		project = readPin(filepath.Join(cwd, projectPin))
+		if project == "" {
+			global = readPin(globalPinPath())
+		}
 	}
-	if p := readPin(globalPinPath()); p != "" {
-		return p, globalPinPath()
+	name, source := shenActiveImpl(override, project, global, a.names())
+	if source == "override" {
+		source = "--impl"
+	} else if source == "project" {
+		source = projectPin
+	} else if source == "global" {
+		source = globalPinPath()
 	}
-	if a.has("shen-cl") {
-		return "shen-cl", "default"
-	}
-	for _, n := range a.names() {
-		return n, "default"
-	}
-	return "", "default"
+	return name, source
 }
 
 // Standard launcher banners (extension-launcher.kl's version-string) put the

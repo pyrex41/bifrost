@@ -152,6 +152,9 @@ func selectKernel(ad Adapter, want string) (Adapter, error) {
 	if want == "" || ad.Kernel == "" || want == ad.Kernel || ad.Kernel == "bounded-"+want+"-subset" {
 		return ad, nil
 	}
+	if err := shenKernelPolicy(ad.Kernel, ad.Kernels, want); err != nil {
+		return ad, err
+	}
 	ov, ok := ad.Kernels[want]
 	if !ok {
 		supported := []string{ad.Kernel}

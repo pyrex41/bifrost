@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+
 	"context"
+	"github.com/pyrex41/shen-go/kl"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -113,67 +115,27 @@ func normalize(text string, extraPrefixes []string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	lines := strings.Split(text, "\n")
-	var out []string
-	for _, ln := range lines {
-		s := strings.TrimRight(ln, " \t")
-		stripped := strings.TrimSpace(s)
-		if strings.HasPrefix(stripped, "run time:") {
-			// The kernel prints the banner with a leading newline, so drop
-			// the blank line it produces too: a port that omits the banner
-			// (e.g. shen-lua on a warm fasl-cache hit) must not differ by
-			// that blank line alone.
-			if len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
-				out = out[:len(out)-1]
-			}
-			continue
-		}
-		if isJVMOptionsNotice(stripped) {
-			continue
-		}
-		if strings.HasPrefix(stripped, "(fn ") && strings.HasSuffix(stripped, ")") {
-			continue
-		}
-		skip := false
-		for _, p := range extraPrefixes {
-			if strings.HasPrefix(stripped, p) {
-				skip = true
+	records := kl.Nil
+	for i := len(lines) - 1; i >= 0; i-- {
+		line := strings.TrimRight(lines[i], " \t")
+		trimmed := strings.TrimSpace(line)
+		extra := false
+		for _, prefix := range extraPrefixes {
+			if strings.HasPrefix(trimmed, prefix) {
+				extra = true
 				break
 			}
 		}
-		if skip {
-			continue
-		}
-		out = append(out, s)
+		records = kl.Cons(listObjects([]kl.Obj{kl.MakeString(line), kl.MakeString(trimmed),
+			controllerBool(strings.HasPrefix(trimmed, "run time:")), controllerBool(isJVMOptionsNotice(trimmed)),
+			controllerBool(strings.HasPrefix(trimmed, "(fn ") && strings.HasSuffix(trimmed, ")")), controllerBool(extra)}), records)
 	}
-	// drop leading/trailing blanks
-	for len(out) > 0 && strings.TrimSpace(out[0]) == "" {
-		out = out[1:]
+	out := kl.ListToSlice(shenCall("bf.normalize", records))
+	lines = lines[:0]
+	for _, v := range out {
+		lines = append(lines, kl.GetString(v))
 	}
-	for len(out) > 0 && strings.TrimSpace(out[len(out)-1]) == "" {
-		out = out[:len(out)-1]
-	}
-	// shen-lua's load echoes the final form's value after real output.
-	if len(out) >= 2 {
-		last := strings.TrimSpace(out[len(out)-1])
-		if last == "0" || last == "true" || last == "false" || last == "nil" {
-			out = out[:len(out)-1]
-		}
-	}
-	// collapse interior blank runs
-	var collapsed []string
-	blank := false
-	for _, s := range out {
-		if strings.TrimSpace(s) == "" {
-			if blank {
-				continue
-			}
-			blank = true
-		} else {
-			blank = false
-		}
-		collapsed = append(collapsed, s)
-	}
-	return strings.Join(collapsed, "\n")
+	return strings.Join(lines, "\n")
 }
 
 // isJVMOptionsNotice matches the line a JVM writes to stderr whenever

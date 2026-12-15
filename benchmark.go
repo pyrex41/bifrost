@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -209,33 +208,9 @@ func fieldLine(text, prefix string) string {
 	return "unknown"
 }
 
-func median(xs []float64) float64 {
-	ys := append([]float64(nil), xs...)
-	sort.Float64s(ys)
-	n := len(ys)
-	if n%2 == 1 {
-		return ys[n/2]
-	}
-	return (ys[n/2-1] + ys[n/2]) / 2
-}
-
-func minmax(xs []float64) (float64, float64) {
-	lo, hi := xs[0], xs[0]
-	for _, x := range xs[1:] {
-		if x < lo {
-			lo = x
-		}
-		if x > hi {
-			hi = x
-		}
-	}
-	return lo, hi
-}
-
 func renderBenchMarkdown(r benchReport) string {
-	jmed, gmed := median(r.ShenJoyNS), median(r.ShenGoNS)
-	jlo, jhi := minmax(r.ShenJoyNS)
-	glo, ghi := minmax(r.ShenGoNS)
+	jmed, jlo, jhi := shenReportStats(r.ShenJoyNS)
+	gmed, glo, ghi := shenReportStats(r.ShenGoNS)
 	ratio := gmed / jmed
 	comparison := fmt.Sprintf("shen-go is %.2fx faster than shen-joy", 1/ratio)
 	if ratio >= 1 {

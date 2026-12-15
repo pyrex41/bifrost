@@ -11,10 +11,10 @@ func TestGoBenchmarkParser(t *testing.T) {
 }
 
 func TestMedian(t *testing.T) {
-	if got := median([]float64{9, 1, 5}); got != 5 {
+	if got, _, _ := shenReportStats([]float64{9, 1, 5}); got != 5 {
 		t.Fatalf("odd median = %v", got)
 	}
-	if got := median([]float64{9, 1, 5, 3}); got != 4 {
+	if got, _, _ := shenReportStats([]float64{9, 1, 5, 3}); got != 4 {
 		t.Fatalf("even median = %v", got)
 	}
 }

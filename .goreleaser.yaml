@@ -22,6 +22,7 @@ builds:
 archives:
   - id: bifrost
     name_template: "bifrost_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, shen/LICENSE-shen-go, shen/generated/LICENSE]
     format_overrides:
       - goos: windows
         formats: [zip]

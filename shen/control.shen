@@ -1,0 +1,6 @@
+(load "cli.shen")
+(load "install.shen")
+(load "report.shen")
+(load "normalize.shen")
+(load "judge.shen")
+(load "scope.shen")

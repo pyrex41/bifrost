@@ -1,0 +1,18 @@
+(defun bf.assoc (V4035 V4036) (cond ((= () V4036) ()) ((and (cons? V4036) (and (cons? (hd V4036)) (and (cons? (tl (hd V4036))) (and (= () (tl (tl (hd V4036)))) (= V4035 (hd (hd V4036))))))) (hd (tl (hd V4036)))) ((cons? V4036) (bf.assoc V4035 (tl V4036))) (true (simple-error "partial function bf.assoc"))))
+
+(defun bf.install-member (V4044 V4045) (cond ((= () V4045) false) ((and (cons? V4045) (= V4044 (hd V4045))) true) ((cons? V4045) (bf.install-member V4044 (tl V4045))) (true (simple-error "partial function bf.install-member"))))
+
+(defun bf.select-kernel (V4046 V4047) (cond ((= "" V4047) (cons ok (cons V4046 ()))) ((= V4047 (bf.assoc kernel V4046)) (cons ok (cons V4046 ()))) ((bf.install-member V4047 (bf.assoc kernels V4046)) (cons ok (cons (bf.set-kernel V4046 V4047) ()))) (true (cons error (cons (cons unsupported-kernel (cons V4047 (cons (bf.assoc kernel V4046) (cons (bf.assoc kernels V4046) ())))) ())))))
+
+(defun bf.set-kernel (V4050 V4051) (cond ((= () V4050) (cons (cons kernel (cons V4051 ())) ())) ((and (cons? V4050) (and (cons? (hd V4050)) (and (= kernel (hd (hd V4050))) (and (cons? (tl (hd V4050))) (= () (tl (tl (hd V4050)))))))) (cons (cons kernel (cons V4051 ())) (tl V4050))) ((cons? V4050) (cons (hd V4050) (bf.set-kernel (tl V4050) V4051))) (true (simple-error "partial function bf.set-kernel"))))
+
+(defun bf.active-impl (V4067 V4068 V4069 V4070) (cond ((not (= V4067 "")) (cons V4067 (cons override ()))) ((and (= "" V4067) (not (= V4068 ""))) (cons V4068 (cons project ()))) ((and (= "" V4067) (and (= "" V4068) (not (= V4069 "")))) (cons V4069 (cons global ()))) ((and (= "" V4067) (and (= "" V4068) (and (= "" V4069) (element? shen-cl V4070)))) (cons shen-cl (cons default ()))) ((and (= "" V4067) (and (= "" V4068) (and (= "" V4069) (cons? V4070)))) (cons (hd V4070) (cons default ()))) (true (cons "" (cons default ())))))
+
+(defun bf.install-method (V4076 V4077) (cond ((not (= V4076 "")) V4076) ((= "" V4076) (bf.assoc method V4077)) (true "")))
+
+(defun bf.install-needs (V4078 V4079) (if (= V4078 (bf.assoc method V4079)) (bf.assoc needs V4079) (bf.method-needs V4078)))
+
+(defun bf.method-needs (V4082) (cond ((= "brew" V4082) (cons brew ())) ((= "npm" V4082) (cons npm ())) ((= "luarocks" V4082) (cons luarocks ())) ((= "git-build" V4082) (cons git ())) (true ())))
+
+(defun bf.install-package (V4083 V4084) (if (= (bf.assoc package V4083) "") V4084 (bf.assoc package V4083)))
+

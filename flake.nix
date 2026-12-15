@@ -16,7 +16,7 @@
             pname = "bifrost";
             version = "0.1.0-dev";
             src = self;
-            vendorHash = null;
+            vendorHash = "sha256-Gn9g9YYJCVbtXU5c5JFHNCC9MIObk0cr5fcq9maw8PU=";
             doCheck = true;
             meta.mainProgram = "bifrost";
           };

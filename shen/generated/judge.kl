@@ -1,0 +1,14 @@
+(defun bf.same (V4194 V4195) (cond ((= () V4195) true) ((and (cons? V4195) (and (cons? (hd V4195)) (= V4194 (hd (hd V4195))))) (bf.same (hd (hd V4195)) (tl V4195))) (true false)))
+
+(defun bf.any-timeout (V4204) (cond ((= () V4204) false) ((and (cons? V4204) (and (cons? (hd V4204)) (and (cons? (tl (hd V4204))) (= true (hd (tl (hd V4204))))))) true) ((cons? V4204) (bf.any-timeout (tl V4204))) (true (simple-error "partial function bf.any-timeout"))))
+
+(defun bf.policy (V4234 V4235 V4236) (cond ((and (= "agreement" V4234) (bf.any-timeout V4236)) timeout) ((and (= "agreement" V4234) (and (cons? V4236) (cons? (hd V4236)))) (if (bf.same (hd (hd V4236)) (tl V4236)) agree (if V4235 pinned mismatch))) ((= "marker" V4234) marker) ((= "output" V4234) golden) ((= "version" V4234) version) ((= "clean-exit" V4234) clean) ((= "divergence-table" V4234) documented) (true unknown)))
+
+(defun bf.status (V4285 V4286 V4287) (cond ((and (= timeout V4285) (and (cons? V4287) (cons? (tl V4287)))) (if (hd (tl V4287)) "FAIL" "PASS")) ((and (= marker V4285) (and (cons? V4287) (and (cons? (tl V4287)) (and (cons? (tl (tl V4287))) (and (cons? (tl (tl (tl V4287)))) (and (cons? (tl (tl (tl (tl V4287))))) (= () (tl (tl (tl (tl (tl V4287)))))))))))) (if (or (hd (tl V4287)) (not (hd (tl (tl (tl V4287)))))) "FAIL" "PASS")) ((and (= golden V4285) (and (cons? V4287) (cons? (tl V4287)))) (if (or (hd (tl V4287)) (not (= (hd V4287) V4286))) "FAIL" "PASS")) ((and (= agree V4285) (and (cons? V4287) (and (cons? (tl V4287)) (and (cons? (tl (tl V4287))) (and (cons? (tl (tl (tl V4287)))) (and (cons? (tl (tl (tl (tl V4287))))) (= () (tl (tl (tl (tl (tl V4287)))))))))))) (if (and (hd (tl (tl (tl V4287)))) (not (hd (tl (tl (tl (tl V4287))))))) "PASS" "FAIL")) ((and (= pinned V4285) (and (cons? V4287) (and (cons? (tl V4287)) (and (cons? (tl (tl V4287))) (and (cons? (tl (tl (tl V4287)))) (and (cons? (tl (tl (tl (tl V4287))))) (= () (tl (tl (tl (tl (tl V4287)))))))))))) (if (hd (tl (tl (tl (tl V4287))))) "FAIL" "DIVERGE")) ((= documented V4285) "DIVERGE") ((and (cons? V4287) (and (cons? (tl V4287)) (and (cons? (tl (tl V4287))) (or (= V4285 clean) (= V4285 version))))) (if (hd (tl (tl V4287))) "PASS" "FAIL")) (true "FAIL")))
+
+(defun bf.cells (V4292 V4293 V4294) (cond ((= () V4294) ()) ((cons? V4294) (cons (bf.status V4292 V4293 (hd V4294)) (bf.cells V4292 V4293 (tl V4294)))) (true (simple-error "partial function bf.cells"))))
+
+(defun bf.verdict (V4299) (cond ((= () V4299) "PASS") ((and (cons? V4299) (= "FAIL" (hd V4299))) "FAIL") ((and (cons? V4299) (= "DIVERGE" (hd V4299))) (if (element? "FAIL" (tl V4299)) "FAIL" "DIVERGE")) ((cons? V4299) (bf.verdict (tl V4299))) (true (simple-error "partial function bf.verdict"))))
+
+(defun bf.judge (V4306 V4307 V4308 V4309) (cond ((= () V4309) (cons "PASS" (cons skipped (cons () ())))) (true (let W4310 (bf.policy V4306 V4308 V4309) (let W4311 (bf.cells W4310 V4307 V4309) (cons (bf.verdict W4311) (cons W4310 (cons W4311 ()))))))))
+

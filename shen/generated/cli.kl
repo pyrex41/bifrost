@@ -1,0 +1,8 @@
+(defun bf.route (V4010) (cond ((and (cons? V4010) (= "skills" (hd V4010))) skills) ((and (cons? V4010) (or (= (hd V4010) "run") (or (= (hd V4010) "eval") (= (hd V4010) "repl")))) launch) ((and (cons? V4010) (= "impls" (hd V4010))) impls) ((and (cons? V4010) (= "use" (hd V4010))) use) ((and (cons? V4010) (= "env" (hd V4010))) env) ((and (cons? V4010) (= "install" (hd V4010))) install) ((and (cons? V4010) (= "build" (hd V4010))) build) ((and (cons? V4010) (= "bench" (hd V4010))) bench) (true matrix)))
+
+(defun bf.flag-name (V4011) (cond ((= "" V4011) "") ((= "-" (pos V4011 0)) (bf.flag-name (tlstr V4011))) (true V4011)))
+
+(defun bf.takes-value (V4019 V4020) (cond ((= () V4020) false) ((and (cons? V4020) (= V4019 (hd V4020))) true) ((cons? V4020) (bf.takes-value V4019 (tl V4020))) (true (simple-error "partial function bf.takes-value"))))
+
+(defun bf.reorder (V4025 V4026 V4027) (cond ((= () V4025) (reverse V4027)) ((and (cons? V4025) (= "--" (hd V4025))) (append (reverse V4027) (tl V4025))) ((and (cons? V4025) (or (= (hd V4025) "") (or (= (hd V4025) "-") (not (= "-" (pos (hd V4025) 0)))))) (bf.reorder (tl V4025) V4026 (cons (hd V4025) V4027))) ((and (cons? V4025) (and (cons? (tl V4025)) (bf.takes-value (bf.flag-name (hd V4025)) V4026))) (cons (hd V4025) (cons (hd (tl V4025)) (bf.reorder (tl (tl V4025)) V4026 V4027)))) ((cons? V4025) (cons (hd V4025) (bf.reorder (tl V4025) V4026 V4027))) (true (simple-error "partial function bf.reorder"))))
+

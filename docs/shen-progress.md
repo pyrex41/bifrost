@@ -1,0 +1,23 @@
+# Controller migration evidence
+
+The build uses Go 1.27 and Shen/Go v1.9.0. Source installs embed a checked-in
+Yggdrasil slice. End users do not need a bootstrap host or composer.
+Set YGGDRASIL_HOST to the absolute Shen/JIT 0.16 executable and run
+`shen/build.sh --write` after changing controller sources. Run
+`shen/verify.sh` to compare full and sliced builds. The empty control.kl
+is the bootstrap loader after static loads are resolved.
+
+Shen controls command selection, flag ordering, line filtering, verdicts,
+adapter and installer decisions, statistics and lexical binding comparison.
+Go still handles process execution, streams, filesystem access, JSON,
+embedding, flag declarations, report formatting, suite orchestration and
+parts of installation and validation. Further migration and platform
+qualification remain open. The previous release source is cc1a376.
+
+Local checks on 2026-12-15 included 700 judge comparisons and a paired
+JIT 0.16 and Scheme 9aa804e matrix on macOS arm64. Both binaries reported
+80 passes, two documented divergences and zero failures. Strict user KL
+parity passed across those hosts. Upstream Scheme 0.55 differs from that
+pinned fork and failed EOF and hush on both binaries. The injected Fibonacci
+fault was detected with 10946 in place of 6765. CI and platform execution
+must be verified separately.

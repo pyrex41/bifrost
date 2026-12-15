@@ -31,3 +31,4 @@ __pycache__/
 # Default `go build` output (binary name == module name).
 /bifrost
 /bifrost_bin
+!/shen/generated/*.kl

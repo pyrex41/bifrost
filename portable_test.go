@@ -403,11 +403,11 @@ func TestReorderArgs(t *testing.T) {
 
 func TestRouterRecognisesSubcommands(t *testing.T) {
 	for _, v := range []string{"run", "eval", "repl", "impls", "use", "env", "install", "build"} {
-		if !subcommands[v] {
+		if route([]string{v}) == "matrix" {
 			t.Errorf("subcommand %q not recognised", v)
 		}
 	}
-	if subcommands["--list"] || subcommands["--suite"] {
+	if route([]string{"--list"}) != "matrix" || route([]string{"--suite"}) != "matrix" {
 		t.Error("test-matrix flags must not be treated as subcommands")
 	}
 }
