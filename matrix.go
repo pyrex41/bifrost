@@ -117,7 +117,7 @@ func orDefault(s, def string) string {
 
 // loadCases collects cases for a run: inline (preferred), else a cases dir, else
 // the embedded corpus. Heavy cases are dropped unless includeHeavy.
-func (s suite) loadCases(includeHeavy bool) ([]aCase, error) {
+func (s suite) loadCases(includeHeavy bool, only []string) ([]aCase, error) {
 	var raw []aCase
 	switch {
 	case s.InlineCases != nil:
@@ -140,14 +140,8 @@ func (s suite) loadCases(includeHeavy bool) ([]aCase, error) {
 		}
 		raw = cs
 	}
-	var out []aCase
-	for _, c := range raw {
-		if c.Heavy && !includeHeavy {
-			continue
-		}
-		out = append(out, c)
-	}
-	return out, nil
+	return selectCases(raw, includeHeavy, only), nil
+
 }
 
 // programsDirFor returns the dir script-mode {file} programs resolve against,

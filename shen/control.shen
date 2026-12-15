@@ -4,3 +4,4 @@
 (load "normalize.shen")
 (load "judge.shen")
 (load "scope.shen")
+(load "matrix.shen")

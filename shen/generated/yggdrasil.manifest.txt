@@ -8,6 +8,7 @@ user=report.kl
 user=normalize.kl
 user=judge.kl
 user=scope.kl
+user=matrix.kl
 user=control.kl
 fn=bf.route 1
 fn=bf.flag-name 1
@@ -40,6 +41,9 @@ fn=bf.judge 4
 fn=bf.scope-id 3
 fn=bf.scope-body 2
 fn=bf.scope 2
+fn=bf.select-cases 4
+fn=bf.executor 3
+fn=bf.summary 4
 primitive=>=
 primitive=-
 primitive=*
@@ -73,19 +77,19 @@ primitive=<=
 primitive=<
 primitive=>
 primitive=/
-primitive=if
 primitive=let
-primitive=+
-primitive=simple-error
+primitive=if
+primitive=or
 primitive=defun
 primitive=cond
-primitive=or
+primitive=+
+primitive=and
+primitive=cons?
+primitive==
+primitive=tl
 primitive=cons
 primitive=hd
-primitive=and
-primitive=tl
-primitive==
-primitive=cons?
+primitive=simple-error
 primitive-optional=write-string
 primitive-optional=read-unit-string
 global=*stinput*

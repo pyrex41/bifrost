@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 type caseFile struct {
@@ -87,19 +89,42 @@ func materializeEmbedded(efs fs.FS, dir string) (string, error) {
 	return root, nil
 }
 
-// executeCases runs every case across the available impls.
+// Keep full records in Go while Shen selects their indices.
+func selectCases(raw []aCase, heavy bool, only []string) []aCase {
+	rows := kl.Nil
+	for i := len(raw) - 1; i >= 0; i-- {
+		c := raw[i]
+		rows = kl.Cons(listObjects([]kl.Obj{kl.MakeNumber(float64(i)), kl.MakeString(c.Name), controllerBool(c.Heavy)}), rows)
+	}
+	var selected []aCase
+	for _, index := range kl.ListToSlice(shenCall("bf.select-cases", rows, controllerBool(heavy), shenStrings(only), kl.Nil)) {
+		selected = append(selected, raw[int(kl.GetNumber(index))])
+	}
+	return selected
+}
+
+func matrixSummary(cases []aCase, results map[string]caseResult) (int, []string, []string) {
+	rows := kl.Nil
+	for i := len(cases) - 1; i >= 0; i-- {
+		name := cases[i].Name
+		rows = kl.Cons(shenStrings([]string{name, results[name].Verdict}), rows)
+	}
+	summary := kl.ListToSlice(shenCall("bf.summary", rows, kl.MakeNumber(0), kl.Nil, kl.Nil))
+	return int(kl.GetNumber(summary[0])), stringList(summary[1]), stringList(summary[2])
+}
+
 func executeCases(cases []aCase, available map[string]Impl, s suite, programsDir string, shake bool) map[string]caseResult {
 	out := map[string]caseResult{}
 	for _, c := range cases {
 		fmt.Fprintf(os.Stderr, "running %-28s ... ", c.Name)
 		t0 := time.Now()
 		var res caseResult
-		switch {
-		case c.Mode == "special-hush":
+		switch kl.GetSymbol(shenCall("bf.executor", kl.MakeString(c.Mode), kl.MakeString(c.Expect), controllerBool(shake))) {
+		case "hush":
 			res = runHushDivergence(c, available)
-		case c.Expect == "yggdrasil-parity":
+		case "parity":
 			res = runYggdrasilParity(c, available)
-		case shake && c.Mode == "script":
+		case "shake":
 			res = runShakeCase(c, available, s, programsDir)
 		default:
 			res = evaluateCase(c, available, s, programsDir, timeoutHeavy)
@@ -177,15 +202,7 @@ func printMatrix(cases []aCase, results map[string]caseResult, available map[str
 			fmt.Printf("  - %s: %s\n", n, skipped[n])
 		}
 	}
-	var divs, fails []string
-	for _, c := range cases {
-		switch results[c.Name].Verdict {
-		case "DIVERGE":
-			divs = append(divs, c.Name)
-		case "FAIL":
-			fails = append(fails, c.Name)
-		}
-	}
+	npass, divs, fails := matrixSummary(cases, results)
 	if len(divs) > 0 {
 		fmt.Println("\nKNOWN DIVERGENCES (documented differences; do NOT fail the run):")
 		for _, n := range divs {
@@ -196,12 +213,6 @@ func printMatrix(cases []aCase, results map[string]caseResult, available map[str
 		fmt.Println("\nFAILURES:")
 		for _, n := range fails {
 			fmt.Printf("  ! %s: %s\n", n, results[n].Detail)
-		}
-	}
-	npass := 0
-	for _, c := range cases {
-		if results[c.Name].Verdict == "PASS" {
-			npass++
 		}
 	}
 	fmt.Printf("\nSUMMARY: %d pass, %d diverge (known), %d FAIL  across %d impls\n", npass, len(divs), len(fails), len(impls))
@@ -260,25 +271,17 @@ func runMatrix(args []string) int {
 	}
 	available, skipped := a.discover(restrict)
 
-	cases, err := s.loadCases(*heavy)
+	var selected []string
+	if *only != "" {
+		for _, name := range strings.Split(*only, ",") {
+			selected = append(selected, strings.TrimSpace(name))
+		}
+	}
+	cases, err := s.loadCases(*heavy, selected)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	if *only != "" {
-		want := map[string]bool{}
-		for _, n := range strings.Split(*only, ",") {
-			want[strings.TrimSpace(n)] = true
-		}
-		var filtered []aCase
-		for _, c := range cases {
-			if want[c.Name] {
-				filtered = append(filtered, c)
-			}
-		}
-		cases = filtered
-	}
-
 	if *list {
 		if *suitePath != "" {
 			fmt.Printf("Suite: %s  (root %s)\n\n", s.Name, s.Root)

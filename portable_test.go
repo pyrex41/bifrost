@@ -182,7 +182,7 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 	if _, err := os.Stat(probe); err != nil {
 		t.Fatalf("load-echo probe missing at %s: %v", probe, err)
 	}
-	cases, err := s.loadCases(false)
+	cases, err := s.loadCases(false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

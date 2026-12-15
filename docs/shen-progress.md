@@ -21,3 +21,9 @@ parity passed across those hosts. Upstream Scheme 0.55 differs from that
 pinned fork and failed EOF and hush on both binaries. The injected Fibonacci
 fault was detected with 10946 in place of 6765. CI and platform execution
 must be verified separately.
+
+Shen now selects heavy and named cases, chooses the executor, and computes
+the pass count and ordered divergence and failure lists. An absent verdict
+counts as a failure. The pinned two-host run still matches the baseline
+report byte for byte. The full and sliced JIT matrix reports also matched,
+with 337,753 and 20,351 bytes of kernel KLambda respectively.
