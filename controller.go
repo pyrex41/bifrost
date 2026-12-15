@@ -73,7 +73,10 @@ func route(args []string) string {
 }
 
 func reorderArgs(args []string, flags ...string) []string {
-	values := kl.ListToSlice(shenCall("bf.reorder", shenStrings(args), shenStrings(flags), kl.Nil))
+	return stringList(shenCall("bf.reorder", shenStrings(args), shenStrings(flags), kl.Nil))
+}
+func stringList(v kl.Obj) []string {
+	values := kl.ListToSlice(v)
 	result := make([]string, len(values))
 	for i, v := range values {
 		result[i] = kl.GetString(v)

@@ -104,7 +104,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	if spec == nil {
 		spec = &InstallSpec{}
 	}
-	meth := shenInstallMethod(*method, spec)
+	meth, needs, argv := installPlan(name, *method, spec)
 	if meth == "" {
 		env := cfg.Env
 		if env == "" {
@@ -115,7 +115,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	}
 	// The adapter's `needs` list describes its DEFAULT method; when --method
 	// overrides it, precheck the chosen backend's own tool instead.
-	needs := shenInstallNeeds(meth, spec)
+
 	for _, tool := range needs {
 		if _, err := exec.LookPath(tool); err != nil {
 			fmt.Fprintf(os.Stderr, "bifrost: %s needs %q on PATH to install via %s. Install %q first.\n", name, tool, meth, tool)
@@ -125,26 +125,10 @@ func cmdInstall(rest []string, a *Adapters) int {
 
 	fmt.Printf("installing %s via %s ...\n", name, meth)
 	ok := false
-	pkg := spec.Package
-	if pkg == "" {
-		pkg = name
-	}
-	switch meth {
-	case "brew":
-		ok = runStep([]string{"brew", "install", pkg}, "", nil)
-	case "npm":
-		ok = runStep([]string{"npm", "install", "-g", pkg}, "", nil)
-	case "luarocks":
-		argv := []string{"luarocks"}
-		if spec.LuaVersion != "" {
-			argv = append(argv, "--lua-version="+spec.LuaVersion)
-		}
-		argv = append(argv, "install", pkg)
-		if spec.Version != "" {
-			argv = append(argv, spec.Version)
-		}
+	switch {
+	case len(argv) > 0:
 		ok = runStep(argv, "", nil)
-	case "git-build":
+	case meth == "git-build":
 		ok = installGitBuild(name, cfg, spec, *git, *ref)
 	default:
 		fmt.Fprintf(os.Stderr, "bifrost: unknown install method %q\n", meth)

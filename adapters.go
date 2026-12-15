@@ -149,21 +149,21 @@ const kernelEnv = "SHEN_KERNEL"
 // run it is returned unchanged with an error, so it is skipped rather than
 // compared as something it is not.
 func selectKernel(ad Adapter, want string) (Adapter, error) {
-	if want == "" || ad.Kernel == "" || want == ad.Kernel || ad.Kernel == "bounded-"+want+"-subset" {
+	keys := make([]string, 0, len(ad.Kernels))
+	for key := range ad.Kernels {
+		keys = append(keys, key)
+	}
+	switch kernelAction(ad.Kernel, keys, want) {
+	case "keep":
 		return ad, nil
+	case "unsupported":
+		sort.Strings(keys)
+		return ad, &unsupportedKernelError{want, append([]string{ad.Kernel}, keys...)}
+	case "merge":
+	default:
+		return ad, errors.New("invalid kernel action")
 	}
-	if err := shenKernelPolicy(ad.Kernel, ad.Kernels, want); err != nil {
-		return ad, err
-	}
-	ov, ok := ad.Kernels[want]
-	if !ok {
-		supported := []string{ad.Kernel}
-		for k := range ad.Kernels {
-			supported = append(supported, k)
-		}
-		sort.Strings(supported[1:])
-		return ad, &unsupportedKernelError{want, supported}
-	}
+	ov := ad.Kernels[want]
 	// Decoding into the adapter merges nested objects such as install.
 	if err := json.Unmarshal(ov, &ad); err != nil {
 		return ad, err

@@ -1,18 +1,8 @@
-(defun bf.assoc (V4035 V4036) (cond ((= () V4036) ()) ((and (cons? V4036) (and (cons? (hd V4036)) (and (cons? (tl (hd V4036))) (and (= () (tl (tl (hd V4036)))) (= V4035 (hd (hd V4036))))))) (hd (tl (hd V4036)))) ((cons? V4036) (bf.assoc V4035 (tl V4036))) (true (simple-error "partial function bf.assoc"))))
+(defun bf.select-kernel (V4037 V4038 V4039) (cond ((= "" V4039) keep) ((= "" V4037) keep) ((= V4037 V4039) keep) ((= V4037 (cn "bounded-" (cn V4039 "-subset"))) keep) (true (if (element? V4039 V4038) merge unsupported))))
 
-(defun bf.install-member (V4044 V4045) (cond ((= () V4045) false) ((and (cons? V4045) (= V4044 (hd V4045))) true) ((cons? V4045) (bf.install-member V4044 (tl V4045))) (true (simple-error "partial function bf.install-member"))))
+(defun bf.active-impl (V4056 V4057 V4058 V4059) (cond ((not (= V4056 "")) (cons V4056 (cons override ()))) ((and (= "" V4056) (not (= V4057 ""))) (cons V4057 (cons project ()))) ((and (= "" V4056) (and (= "" V4057) (not (= V4058 "")))) (cons V4058 (cons global ()))) ((and (= "" V4056) (and (= "" V4057) (and (= "" V4058) (element? "shen-cl" V4059)))) (cons "shen-cl" (cons default ()))) ((and (= "" V4056) (and (= "" V4057) (and (= "" V4058) (cons? V4059)))) (cons (hd V4059) (cons default ()))) (true (cons "" (cons default ())))))
 
-(defun bf.select-kernel (V4046 V4047) (cond ((= "" V4047) (cons ok (cons V4046 ()))) ((= V4047 (bf.assoc kernel V4046)) (cons ok (cons V4046 ()))) ((bf.install-member V4047 (bf.assoc kernels V4046)) (cons ok (cons (bf.set-kernel V4046 V4047) ()))) (true (cons error (cons (cons unsupported-kernel (cons V4047 (cons (bf.assoc kernel V4046) (cons (bf.assoc kernels V4046) ())))) ())))))
+(defun bf.backend (V4082 V4083 V4084 V4085) (cond ((= "brew" V4082) (cons (cons "brew" ()) (cons (cons "brew" (cons "install" (cons V4083 ()))) ()))) ((= "npm" V4082) (cons (cons "npm" ()) (cons (cons "npm" (cons "install" (cons "-g" (cons V4083 ())))) ()))) ((= "luarocks" V4082) (let W4086 (if (= V4085 "") () (cons V4085 ())) (let W4087 (cons "install" (cons V4083 W4086)) (let W4088 (if (= V4084 "") W4087 (cons (cn "--lua-version=" V4084) W4087)) (cons (cons "luarocks" ()) (cons (cons "luarocks" W4088) ())))))) ((= "git-build" V4082) (cons (cons "git" ()) (cons () ()))) (true (cons () (cons () ())))))
 
-(defun bf.set-kernel (V4050 V4051) (cond ((= () V4050) (cons (cons kernel (cons V4051 ())) ())) ((and (cons? V4050) (and (cons? (hd V4050)) (and (= kernel (hd (hd V4050))) (and (cons? (tl (hd V4050))) (= () (tl (tl (hd V4050)))))))) (cons (cons kernel (cons V4051 ())) (tl V4050))) ((cons? V4050) (cons (hd V4050) (bf.set-kernel (tl V4050) V4051))) (true (simple-error "partial function bf.set-kernel"))))
-
-(defun bf.active-impl (V4067 V4068 V4069 V4070) (cond ((not (= V4067 "")) (cons V4067 (cons override ()))) ((and (= "" V4067) (not (= V4068 ""))) (cons V4068 (cons project ()))) ((and (= "" V4067) (and (= "" V4068) (not (= V4069 "")))) (cons V4069 (cons global ()))) ((and (= "" V4067) (and (= "" V4068) (and (= "" V4069) (element? shen-cl V4070)))) (cons shen-cl (cons default ()))) ((and (= "" V4067) (and (= "" V4068) (and (= "" V4069) (cons? V4070)))) (cons (hd V4070) (cons default ()))) (true (cons "" (cons default ())))))
-
-(defun bf.install-method (V4076 V4077) (cond ((not (= V4076 "")) V4076) ((= "" V4076) (bf.assoc method V4077)) (true "")))
-
-(defun bf.install-needs (V4078 V4079) (if (= V4078 (bf.assoc method V4079)) (bf.assoc needs V4079) (bf.method-needs V4078)))
-
-(defun bf.method-needs (V4082) (cond ((= "brew" V4082) (cons brew ())) ((= "npm" V4082) (cons npm ())) ((= "luarocks" V4082) (cons luarocks ())) ((= "git-build" V4082) (cons git ())) (true ())))
-
-(defun bf.install-package (V4083 V4084) (if (= (bf.assoc package V4083) "") V4084 (bf.assoc package V4083)))
+(defun bf.install-plan (V4089 V4090 V4091) (cond ((and (cons? V4091) (and (cons? (tl V4091)) (and (cons? (tl (tl V4091))) (and (cons? (tl (tl (tl V4091)))) (and (cons? (tl (tl (tl (tl V4091))))) (= () (tl (tl (tl (tl (tl V4091))))))))))) (let W4092 (if (= V4090 "") (hd V4091) V4090) (let W4093 (bf.backend W4092 (if (= (hd (tl (tl V4091))) "") V4089 (hd (tl (tl V4091)))) (hd (tl (tl (tl V4091)))) (hd (tl (tl (tl (tl V4091)))))) (let W4094 (if (= W4092 (hd V4091)) (hd (tl V4091)) (hd W4093)) (cons W4092 (cons W4094 (cons (hd (tl W4093)) ()))))))) (true (simple-error "partial function bf.install-plan"))))
 
