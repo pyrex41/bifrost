@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Paired, bounded qualification for frozen Bifrost/Yggdrasil executables."""
+import signal, threading
 import argparse, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time
 
 MAX_OUTPUT = 32 * 1024
@@ -11,19 +12,41 @@ def sha(path):
     return h.hexdigest()
 
 def timed_command(argv, cwd, env, timeout):
-    stats = pathlib.Path(tempfile.mkstemp(prefix="qual-time-")[1])
+    fd, name = tempfile.mkstemp(prefix="qual-time-")
+    os.close(fd)
+    stats = pathlib.Path(name)
     wrapped = ["/usr/bin/time", "-l" if sys.platform == "darwin" else "-v", "-o", str(stats)] + argv
     started = time.monotonic_ns()
+    def drain(stream, dest):
+        with stream:
+            while chunk := stream.read(65536):
+                dest.extend(chunk[:max(0, MAX_OUTPUT + 1 - len(dest))])
+
+    out, err = bytearray(), bytearray()
+    timed_out = False
     try:
-        p = subprocess.run(wrapped, cwd=cwd, env=env, capture_output=True, timeout=timeout, check=False)
-        timed_out = False
-        out, err = p.stdout, p.stderr
-    except subprocess.TimeoutExpired as e:
-        p, timed_out = None, True
-        out, err = e.stdout or b"", e.stderr or b""
-    except OSError as e:
-        p, timed_out = None, False
-        out, err = b"", str(e).encode()
+        p = subprocess.Popen(wrapped, cwd=cwd, env=env, start_new_session=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    except OSError as exc:
+        stats.unlink(missing_ok=True)
+        raise RuntimeError("timing wrapper unavailable") from exc
+    readers = [threading.Thread(target=drain, args=(stream, dest), daemon=True)
+               for stream, dest in ((p.stdout, out), (p.stderr, err))]
+    for reader in readers:
+        reader.start()
+    try:
+        p.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        p.wait(timeout=5)
+    for reader in readers:
+        reader.join(timeout=2)
+        if reader.is_alive():
+            raise RuntimeError("command left an open output stream")
     elapsed = (time.monotonic_ns() - started) / 1_000_000
     raw = stats.read_text(errors="replace") if stats.exists() else ""
     stats.unlink(missing_ok=True)
@@ -68,16 +91,41 @@ def main():
     env = os.environ.copy(); env["YGGDRASIL_HOST"] = str(args.host); env["BIFROST_SHEN_JIT"] = str(args.host); env.pop("GODEBUG", None)
     root = pathlib.Path(tempfile.mkdtemp(prefix="bifrost-qualification-"))
     try:
-        commands = [("bifrost.list", ["-list"], 0, "bifrost"), ("bifrost.no_ports", ["-impls", "missing"], 2, "bifrost"),
+        (root / "typed.shen").write_text("(define twice { number --> number } X -> (* 2 X))\n")
+        # Exercise the release binary before supplying the old binary's
+        # checkout-relative data files for the paired timing comparison.
+        offline = timed_command([str(paths["candidate-bifrost"]), "--impls", "shen-jit"],
+                                root, env, args.timeout)
+        result["comparisons"].append({"name":"standalone_corpus",
+            "completed":offline["exit_code"] == 0 and not offline["timed_out"],
+            "eof_cases":all(re.search(r"^" + case + r" +PASS +PASS$", offline["stdout"], re.M)
+                            for case in ("lineread-eof-no-newline","read-eof-no-newline"))})
+        shutil.copytree(pathlib.Path(__file__).resolve().parents[1] / "programs", root / "programs")
+        commands = [("bifrost.matrix", ["--impls", "shen-jit"], 0, "bifrost"),
+                    ("yggdrasil.check", ["check", "typed.shen"], 0, "yggdrasil"),
+                    ("bifrost.list", ["-list"], 0, "bifrost"), ("bifrost.no_ports", ["-impls", "missing"], 2, "bifrost"),
                     ("bifrost.bad_suite", ["-suite", "/dev/null"], 2, "bifrost"), ("yggdrasil.no_args", [], 2, "yggdrasil"),
                     ("yggdrasil.bad_command", ["not-a-command"], 2, "yggdrasil"),
                     ("yggdrasil.missing_host", ["check", "/dev/null", "--host", "/dev/null"], 1, "yggdrasil")]
         for iteration in range(1, args.repeat + 1):
             for name, tail, expected, app in commands:
-                old = timed_command([str(paths[app])] + tail, root, env, args.timeout)
-                new = timed_command([str(paths["candidate-" + app])] + tail, root, env, args.timeout)
-                for r in (old, new): r["stdout"], r["stderr"] = scrub(r["stdout"], root), scrub(r["stderr"], root)
-                equal = (old["exit_code"] == new["exit_code"] == expected and not old["timed_out"] and not new["timed_out"] and old["stdout"] == new["stdout"] and old["stderr"] == new["stderr"])
+                pair = [app, "candidate-" + app]
+                records = {}
+                for key in pair if iteration % 2 else reversed(pair):
+                    r = timed_command([str(paths[key])] + tail, root, env, args.timeout)
+                    for field in ("stdout", "stderr"):
+                        r[field] = scrub(r[field], root)
+                    if name == "bifrost.matrix":
+                        r["stderr"] = re.sub(r"\(\d+\.\d+s\)$", "(elapsed)", r["stderr"], flags=re.M)
+                        rows = re.findall(r"^\S+ +(?:PASS|DVRG|FAIL) +(?:PASS|DIVERGE|FAIL)$",
+                                          r["stdout"], re.M)
+                        r["executed"] = len(rows)
+                        if not rows:
+                            raise RuntimeError("matrix did not execute any case")
+                        r["cases_per_second"] = round(len(rows) * 1000 / r["wall_ms"], 2)
+                    records[key] = r
+                old, new = (records[key] for key in pair)
+                equal = (not any(r["stdout_truncated"] or r["stderr_truncated"] for r in (old, new)) and old["exit_code"] == new["exit_code"] == expected and not old["timed_out"] and not new["timed_out"] and old["stdout"] == new["stdout"] and old["stderr"] == new["stderr"])
                 result["cases"].append({"name": name, "iteration": iteration, "expected_exit": expected, "equal": equal, "baseline": old, "candidate": new})
         fixture = root / "fib.shen"; fixture.write_text("(define fib\n  0 -> 0\n  1 -> 1\n  N -> (+ (fib (- N 1)) (fib (- N 2))))\n")
         runner = root / "execute"

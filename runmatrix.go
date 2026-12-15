@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -61,32 +60,6 @@ func casesFromDir(fsys fs.FS) ([]aCase, error) {
 		}
 	}
 	return out, nil
-}
-
-// materializeEmbedded copies an embedded dir to a temp dir, returning its path.
-func materializeEmbedded(efs fs.FS, dir string) (string, error) {
-	root, err := os.MkdirTemp("", "bifrost_"+dir+"_")
-	if err != nil {
-		return "", err
-	}
-	sub := mustSub(efs, dir)
-	err = fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(root, p), 0o755)
-		}
-		b, err := fs.ReadFile(sub, p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(root, p), b, 0o644)
-	})
-	if err != nil {
-		return "", err
-	}
-	return root, nil
 }
 
 // Keep full records in Go while Shen selects their indices.
@@ -314,12 +287,13 @@ func runMatrix(args []string) int {
 		return 2
 	}
 
-	programsDir, err := s.programsDirFor()
+	cleanup, err := s.preparePrograms()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	results := executeCases(cases, available, s, programsDir, *shake)
+	defer cleanup()
+	results := executeCases(cases, available, s, s.ProgramsDir, *shake)
 
 	if *jsonOut {
 		printJSON(available, skipped, results)

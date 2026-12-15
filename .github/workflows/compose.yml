@@ -74,7 +74,7 @@ jobs:
           git init -q wasm
           git -C wasm fetch --depth 1 https://github.com/pyrex41/shen-wasm.git "$pin"
           git -C wasm checkout --detach FETCH_HEAD
-          (cd wasm && npm ci --legacy-peer-deps --no-audit --no-fund && npm run bootstrap:shen)
+          (cd wasm && npm ci --legacy-peer-deps --no-audit --no-fund && node --stack-size=4000 --import tsx scripts/bootstrap-shen.mjs)
           cmp wasm/build/shen-stage1.wasm wasm/build/shen-stage2.wasm
           curl --max-time 90 --retry 2 -fsSL https://github.com/tizoc/shen-scheme/releases/download/v0.55/shen-scheme-v0.55-linux-x64-bin.tar.gz -o scheme.tgz
           echo '3006fdb1bfac6076308af878b2130b474fb4e049fa29f76e54d10f2e50ba8872  scheme.tgz' | sha256sum -c -

@@ -484,7 +484,7 @@
       "cwd": "../shen-wasm",
       "steps": [
         ["npm", "ci", "--legacy-peer-deps", "--no-audit", "--no-fund"],
-        ["npm", "run", "bootstrap:shen"]
+        ["node", "--stack-size=4000", "--import", "tsx", "scripts/bootstrap-shen.mjs"]
       ],
       "out": "scripts/shen-wasm-cli.mjs"
     },
@@ -494,6 +494,6 @@
       "ref": "d6674358e18cf449753077a001f3dc14ead46f4b",
       "needs": ["git", "node", "npm"]
     },
-    "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm ci --legacy-peer-deps` + `npm run bootstrap:shen` (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
+    "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm ci --legacy-peer-deps` + the bootstrap script with a 4 MB stack (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
   }
 }

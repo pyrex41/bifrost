@@ -175,6 +175,11 @@ func TestShenTruffleAdapter(t *testing.T) {
 
 func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 	s := defaultSuite()
+	cleanup, err := s.preparePrograms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
 	if s.DefaultCwd == "" {
 		t.Fatal("default suite cwd must not be empty")
 	}
@@ -196,7 +201,7 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 			if got := s.cwdFor(c); got != s.DefaultCwd && got != s.Root {
 				absRoot, _ := filepath.Abs(s.Root)
 				if got != absRoot {
-					t.Fatalf("cwdFor(load-toplevel-echo) = %q, want checkout %q", got, s.DefaultCwd)
+					t.Fatalf("cwdFor(load-toplevel-echo) = %q, want embedded root %q", got, s.DefaultCwd)
 				}
 			}
 		}
@@ -545,5 +550,29 @@ func TestWasmMatrixTransport(t *testing.T) {
 	}
 	if subTokens("{literal}", map[string]string{"{literal}": "{bin}", "{bin}": "x"}) != "{bin}" {
 		t.Fatal("argument data treated as a template")
+	}
+}
+
+func TestEmbeddedSuiteIsolation(t *testing.T) {
+	s := defaultSuite()
+	cleanup, err := s.preparePrograms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for _, name := range []string{"eof-read.txt", "eof-lineread.txt", "load-echo-probe.shen"} {
+		path := filepath.Join(s.cwdFor(aCase{Cwd: "."}), "programs", name)
+		actual, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected, err := embeddedPrograms.ReadFile("programs/" + name)
+		if err != nil || string(actual) != string(expected) {
+			t.Fatalf("embedded %s differs", name)
+		}
+	}
+	cleanup()
+	if _, err := os.Stat(s.Root); !os.IsNotExist(err) {
+		t.Fatalf("suite directory survived cleanup: %v", err)
 	}
 }

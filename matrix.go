@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -27,36 +26,26 @@ type suite struct {
 }
 
 func defaultSuite() suite {
-	root := bifrostCheckoutRoot()
-	return suite{Name: "bifrost", useEmbedded: true, Root: root, DefaultCwd: root}
+	return suite{Name: "bifrost", useEmbedded: true}
 }
 
-// bifrostCheckoutRoot is the directory that contains programs/load-echo-probe.shen
-// so eval (load "programs/...") is cwd-stable when the binary is launched from
-// a parent directory. Falls back to process cwd.
-func bifrostCheckoutRoot() string {
-	cwd, err := os.Getwd()
+// Both script paths and eval forms opening programs/... must see the same
+// immutable corpus, even outside a checkout or beside an unrelated project.
+func (s *suite) preparePrograms() (func(), error) {
+	if !s.useEmbedded {
+		return func() {}, nil
+	}
+	root, err := os.MkdirTemp("", "bifrost-suite-*")
 	if err != nil {
-		cwd = ""
+		return nil, err
 	}
-	dir := cwd
-	for i := 0; i < 6 && dir != ""; i++ {
-		if _, err := os.Stat(filepath.Join(dir, "programs", "load-echo-probe.shen")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
+	cleanup := func() { os.RemoveAll(root) }
+	if err := os.CopyFS(root, embeddedPrograms); err != nil {
+		cleanup()
+		return nil, err
 	}
-	if _, thisFile, _, ok := runtime.Caller(0); ok {
-		src := filepath.Dir(thisFile)
-		if _, err := os.Stat(filepath.Join(src, "programs", "load-echo-probe.shen")); err == nil {
-			return src
-		}
-	}
-	return cwd
+	s.Root, s.DefaultCwd, s.ProgramsDir = root, root, filepath.Join(root, "programs")
+	return cleanup, nil
 }
 
 type manifest struct {
@@ -142,15 +131,6 @@ func (s suite) loadCases(includeHeavy bool, only []string) ([]aCase, error) {
 	}
 	return selectCases(raw, includeHeavy, only), nil
 
-}
-
-// programsDirFor returns the dir script-mode {file} programs resolve against,
-// materialising the embedded corpus to a temp dir when needed.
-func (s suite) programsDirFor() (string, error) {
-	if s.ProgramsDir != "" {
-		return s.ProgramsDir, nil
-	}
-	return materializeEmbedded(embeddedPrograms, "programs")
 }
 
 // cwdFor resolves the launcher cwd for a case (per-case > suite default), with
