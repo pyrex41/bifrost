@@ -25,3 +25,23 @@ func TestJudgeParity(t *testing.T) {
 		}
 	}
 }
+
+func TestJudgeParityHush(t *testing.T) {
+	for _, tc := range []struct{ why, other, want, detail string }{
+		{"", "empty", "PASS", "empty <- a,b"},
+		{"", "written", "FAIL", "disagreement under -q/*hush* file write: empty <- a; written <- b"},
+		{"issue", "written", "DIVERGE", "KNOWN DIVERGENCE [issue]: empty <- a; written <- b"},
+		{"issue", "empty", "FAIL", "KNOWN DIVERGENCE [issue]: empty <- a,b"},
+	} {
+		c := aCase{Expect: "hush", KnownDivergence: tc.why, Table: map[string]string{"a": "empty", "b": "written"}}
+		got := judgeCase(c, map[string]*implResult{"a": {Norm: "empty"}, "b": {Norm: tc.other}})
+		if got.Verdict != tc.want || got.Detail != tc.detail {
+			t.Fatalf("%+v: got %+v", tc, got)
+		}
+	}
+	c := aCase{Expect: "hush", KnownDivergence: "issue", Table: map[string]string{"a": "empty"}}
+	got := judgeCase(c, map[string]*implResult{"a": {Norm: "empty"}, "b": {Norm: "written"}})
+	if got.Verdict != "FAIL" || got.PerImpl["b"].Status != "FAIL" {
+		t.Fatalf("unlisted hush port accepted: %+v", got)
+	}
+}

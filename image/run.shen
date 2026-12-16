@@ -93,23 +93,28 @@
              [[cwd Cwd] [timeout 60000] [stdout-limit 65536] [stderr-limit 65536]])
          Pair (bf.observe R Mode C Path Adapter)
          Norm (hd Pair)
-         Want (bf.get (bf.get C "table" []) Name (if (= Mode "special-hush") missing Norm))
+         Want (bf.get (bf.get C "table" []) Name [])
          Marker (bf.get C "marker" "")
          Eligible (if (bf.skip-line (bf.lines (explode Norm) [])) skipped (hd (tl Pair)))
-         [Norm false Eligible (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) (not (= Want Norm))]))
+         [Norm false Eligible (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) Want]))
 
 (define bf.show-value
   "special-hush" X -> X
   _ X -> (json.stringify X []))
 
+(define bf.image-labels
+  _ [] [] -> []
+  Table [[Name _] | Ps] [[V | _] | Rs] ->
+    [[Name (json.stringify V []) (json.stringify (bf.get Table Name "") [])] | (bf.image-labels Table Ps Rs)])
+
 (define bf.image-detail
-  "PASS" _ _ _ -> ""
-  "DIVERGE" C Ports Rows ->
+  ["PASS" | _] _ _ _ _ -> ""
+  Answer E C Ports Rows ->
     (let Mode (bf.get C "mode" "")
          Text (map (bf.bucket-text Mode) (bf.buckets Ports Rows))
-         (bf.concat ["KNOWN DIVERGENCE [" (bf.get C "known_divergence" "") "]: "
-                     (bf.separate "; " Text)]))
-  _ _ _ Rows -> (make-string "~A" Rows))
+         Info [E (bf.get C "known_divergence" "") (json.stringify (bf.get C "marker" "") [])
+               (json.stringify (bf.get C "golden" "") []) (json.stringify (bf.get C "contains" "") []) (bf.get C "doc" "")]
+         (bf.diagnose Answer Info Rows (bf.image-labels (bf.get C "table" []) Ports Rows) (bf.separate "; " Text))))
 
 (define bf.image-case
   Ports Work C ->
@@ -122,7 +127,7 @@
         Enough (if (< (length Rows) 2) (error "fewer than two participating ports for ~A" Name) true)
         Answer (bf.judge Expect (bf.get C "golden" "") (not (= "" (bf.get C "known_divergence" ""))) Rows)
         Status (hd Answer)
-        [[Name (bf.size Name) Status (bf.restore-skips All (bf.last Answer)) (bf.image-detail Status C Active Rows)] (map (/. X (hd X)) All)]))
+        [[Name (bf.size Name) Status (bf.restore-skips All (bf.last Answer)) (bf.image-detail Answer Expect C Active Rows)] (map (/. X (hd X)) All)]))
 
 (define bf.success
   (:result.ok R) -> R where (process.success? R)

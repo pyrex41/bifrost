@@ -92,11 +92,6 @@
   [] [] -> []
   [[Name _] | Ps] [[V | _] | Rs] -> (bf.bucket V Name (bf.buckets Ps Rs)))
 
-(define bf.separate
-  _ [] -> ""
-  _ [S] -> S
-  Sep [S | Ss] -> (cn S (cn Sep (bf.separate Sep Ss))))
-
 (define bf.bucket-text
   Mode [Value Names] -> (bf.concat [(bf.show-value Mode Value) " <- " (bf.separate "," Names)]))
 

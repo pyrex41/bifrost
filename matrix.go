@@ -268,7 +268,9 @@ func setAll(m map[string]*implResult, status string) {
 	}
 }
 
-func bucketDetail(norms map[string]string) string {
+func bucketDetail(norms map[string]string) string { return formatBuckets(norms, true) }
+
+func formatBuckets(norms map[string]string, quote bool) string {
 	buckets := map[string][]string{}
 	for n, v := range norms {
 		buckets[v] = append(buckets[v], n)
@@ -277,7 +279,10 @@ func bucketDetail(norms map[string]string) string {
 	for _, v := range sortedKeys(buckets) {
 		ns := buckets[v]
 		sort.Strings(ns)
-		parts = append(parts, fmt.Sprintf("%q <- %s", v, strings.Join(ns, ",")))
+		if quote {
+			v = fmt.Sprintf("%q", v)
+		}
+		parts = append(parts, v+" <- "+strings.Join(ns, ","))
 	}
 	return strings.Join(parts, "; ")
 }
@@ -299,7 +304,7 @@ func runHushDivergence(c aCase, available map[string]Impl) caseResult {
 		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: err.Error()}
 	}
 	defer os.RemoveAll(tmpdir)
-	buckets := map[string][]string{}
+
 	for i, name := range sortedKeys(available) {
 		im := available[name]
 		outfile := filepath.Join(tmpdir, fmt.Sprintf("%d.out", i))
@@ -319,17 +324,9 @@ func runHushDivergence(c aCase, available map[string]Impl) caseResult {
 			observed = "written"
 		}
 		results[name] = &implResult{Raw: fmt.Sprintf("%d bytes (%s)", fi.Size(), observed), Norm: observed}
-		buckets[observed] = append(buckets[observed], name)
 	}
 	c.Expect = "hush"
-	res := judgeCase(c, results)
-	res.Detail = bucketJoin(buckets)
-	if c.KnownDivergence != "" {
-		res.Detail = "KNOWN DIVERGENCE [" + c.KnownDivergence + "]: " + res.Detail
-	} else if res.Verdict == "FAIL" {
-		res.Detail = "disagreement under -q/*hush* file write: " + res.Detail
-	}
-	return res
+	return judgeCase(c, results)
 }
 
 func buildHushArgv(name string, im Impl, prog string) []string {
@@ -337,14 +334,4 @@ func buildHushArgv(name string, im Impl, prog string) []string {
 		return []string{im.Bin, "-q", prog}
 	}
 	return launcherArgv(im.Cfg, []string{im.Bin, "eval", "-q", "-l", prog})
-}
-
-func bucketJoin(buckets map[string][]string) string {
-	var parts []string
-	for _, b := range sortedKeys(buckets) {
-		ns := buckets[b]
-		sort.Strings(ns)
-		parts = append(parts, fmt.Sprintf("%s <- %s", b, strings.Join(ns, ",")))
-	}
-	return strings.Join(parts, "; ")
 }

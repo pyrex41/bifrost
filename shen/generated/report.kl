@@ -1,60 +1,60 @@
-(defun bf.report.insert (V4989 V4990) (cond ((= () V4990) (cons V4989 ())) ((and (cons? V4990) (<= V4989 (hd V4990))) (cons V4989 V4990)) ((cons? V4990) (cons (hd V4990) (bf.report.insert V4989 (tl V4990)))) (true (simple-error "partial function bf.report.insert"))))
+(defun bf.report.insert (V5019 V5020) (cond ((= () V5020) (cons V5019 ())) ((and (cons? V5020) (<= V5019 (hd V5020))) (cons V5019 V5020)) ((cons? V5020) (cons (hd V5020) (bf.report.insert V5019 (tl V5020)))) (true (simple-error "partial function bf.report.insert"))))
 
-(defun bf.report.sort (V4991) (cond ((= () V4991) ()) ((cons? V4991) (bf.report.insert (hd V4991) (bf.report.sort (tl V4991)))) (true (simple-error "partial function bf.report.sort"))))
+(defun bf.report.sort (V5021) (cond ((= () V5021) ()) ((cons? V5021) (bf.report.insert (hd V5021) (bf.report.sort (tl V5021)))) (true (simple-error "partial function bf.report.sort"))))
 
-(defun bf.report.median (V4992) (cond ((= () V4992) 0) (true (bf.report.median-sorted (bf.report.sort V4992)))))
+(defun bf.report.median (V5022) (cond ((= () V5022) 0) (true (bf.report.median-sorted (bf.report.sort V5022)))))
 
-(defun bf.report.median-sorted (V4995) (cond ((and (cons? V4995) (= () (tl V4995))) (hd V4995)) ((and (cons? V4995) (and (cons? (tl V4995)) (= () (tl (tl V4995))))) (/ (+ (hd V4995) (hd (tl V4995))) 2)) ((cons? V4995) (bf.report.median-sorted (bf.report.drop-last (tl V4995)))) (true (simple-error "partial function bf.report.median-sorted"))))
+(defun bf.report.median-sorted (V5025) (cond ((and (cons? V5025) (= () (tl V5025))) (hd V5025)) ((and (cons? V5025) (and (cons? (tl V5025)) (= () (tl (tl V5025))))) (/ (+ (hd V5025) (hd (tl V5025))) 2)) ((cons? V5025) (bf.report.median-sorted (bf.report.drop-last (tl V5025)))) (true (simple-error "partial function bf.report.median-sorted"))))
 
-(defun bf.report.drop-last (V4998) (cond ((and (cons? V4998) (= () (tl V4998))) ()) ((cons? V4998) (cons (hd V4998) (bf.report.drop-last (tl V4998)))) (true (simple-error "partial function bf.report.drop-last"))))
+(defun bf.report.drop-last (V5028) (cond ((and (cons? V5028) (= () (tl V5028))) ()) ((cons? V5028) (cons (hd V5028) (bf.report.drop-last (tl V5028)))) (true (simple-error "partial function bf.report.drop-last"))))
 
-(defun bf.report.minmax (V4999) (cond ((= () V4999) (cons 0 (cons 0 ()))) ((cons? V4999) (bf.report.minmax-h (hd V4999) (hd V4999) (tl V4999))) (true (simple-error "partial function bf.report.minmax"))))
+(defun bf.report.minmax (V5029) (cond ((= () V5029) (cons 0 (cons 0 ()))) ((cons? V5029) (bf.report.minmax-h (hd V5029) (hd V5029) (tl V5029))) (true (simple-error "partial function bf.report.minmax"))))
 
-(defun bf.report.minmax-h (V5000 V5001 V5002) (cond ((= () V5002) (cons V5000 (cons V5001 ()))) ((cons? V5002) (bf.report.minmax-h (if (< (hd V5002) V5000) (hd V5002) V5000) (if (> (hd V5002) V5001) (hd V5002) V5001) (tl V5002))) (true (simple-error "partial function bf.report.minmax-h"))))
+(defun bf.report.minmax-h (V5030 V5031 V5032) (cond ((= () V5032) (cons V5030 (cons V5031 ()))) ((cons? V5032) (bf.report.minmax-h (if (< (hd V5032) V5030) (hd V5032) V5030) (if (> (hd V5032) V5031) (hd V5032) V5031) (tl V5032))) (true (simple-error "partial function bf.report.minmax-h"))))
 
-(defun bf.report.stats (V5003) (cons (bf.report.median V5003) (bf.report.minmax V5003)))
+(defun bf.report.stats (V5033) (cons (bf.report.median V5033) (bf.report.minmax V5033)))
 
-(defun bf.report.ratio (V5004 V5005) (if (= V5005 0) 0 (/ V5004 V5005)))
+(defun bf.report.ratio (V5034 V5035) (if (= V5035 0) 0 (/ V5034 V5035)))
 
-(defun bf.report.commands (V5006 V5007 V5008 V5009 V5010) (cons (cons "compile" (cons "--profile" (cons "core" (cons V5006 (cons "--output" (cons V5007 ())))))) (cons (cons "bench" (cons V5007 (cons "--iterations" (cons V5009 (cons "--warmup" (cons "20" ())))))) (cons (cons "test" (cons "./kl" (cons "-run" (cons "^$" (cons "-bench" (cons "^BenchmarkVMSumMid$" (cons "-benchmem" (cons "-count" (cons V5008 (cons "-benchtime" (cons V5010 ()))))))))))) (cons (cons "inspect" (cons V5007 ())) ())))))
+(defun bf.report.commands (V5036 V5037 V5038 V5039 V5040) (cons (cons "compile" (cons "--profile" (cons "core" (cons V5036 (cons "--output" (cons V5037 ())))))) (cons (cons "bench" (cons V5037 (cons "--iterations" (cons V5039 (cons "--warmup" (cons "20" ())))))) (cons (cons "test" (cons "./kl" (cons "-run" (cons "^$" (cons "-bench" (cons "^BenchmarkVMSumMid$" (cons "-benchmem" (cons "-count" (cons V5038 (cons "-benchtime" (cons V5040 ()))))))))))) (cons (cons "inspect" (cons V5037 ())) ())))))
 
-(defun bf.report.positive (V5011) (and (number? V5011) (> V5011 0)))
+(defun bf.report.positive (V5041) (and (number? V5041) (> V5041 0)))
 
-(defun bf.report.valid-sample (V5012 V5013 V5014 V5015) (and (= V5014 V5015) (and (bf.report.positive V5012) (bf.report.positive V5013))))
+(defun bf.report.valid-sample (V5042 V5043 V5044 V5045) (and (= V5044 V5045) (and (bf.report.positive V5042) (bf.report.positive V5043))))
 
-(defun bf.report.digits (V5016) (cond ((= "" V5016) true) (true (and (and (>= (string->n V5016) 48) (<= (string->n V5016) 57)) (bf.report.digits (tlstr V5016))))))
+(defun bf.report.digits (V5046) (cond ((= "" V5046) true) (true (and (and (>= (string->n V5046) 48) (<= (string->n V5046) 57)) (bf.report.digits (tlstr V5046))))))
 
-(defun bf.report.worker (V5019 V5020) (cond ((and (= "" V5019) (= "" V5020)) false) ((= "" V5019) (bf.report.digits V5020)) ((= "" V5020) false) (true (and (= (pos V5019 0) (pos V5020 0)) (bf.report.worker (tlstr V5019) (tlstr V5020))))))
+(defun bf.report.worker (V5049 V5050) (cond ((and (= "" V5049) (= "" V5050)) false) ((= "" V5049) (bf.report.digits V5050)) ((= "" V5050) false) (true (and (= (pos V5049 0) (pos V5050 0)) (bf.report.worker (tlstr V5049) (tlstr V5050))))))
 
-(defun bf.report.go-samples (V5024) (cond ((= () V5024) ()) ((and (cons? V5024) (and (cons? (hd V5024)) (and (cons? (tl (hd V5024))) (and (cons? (tl (tl (hd V5024)))) (and (cons? (tl (tl (tl (hd V5024))))) (and (= "ns/op" (hd (tl (tl (tl (hd V5024)))))) (and (or (= (hd (hd V5024)) "BenchmarkVMSumMid") (bf.report.worker "BenchmarkVMSumMid-" (hd (hd V5024)))) (and (not (= (hd (tl (hd V5024))) "")) (bf.report.digits (hd (tl (hd V5024)))))))))))) (cons (hd (tl (tl (hd V5024)))) (bf.report.go-samples (tl V5024)))) ((cons? V5024) (bf.report.go-samples (tl V5024))) (true (simple-error "partial function bf.report.go-samples"))))
+(defun bf.report.go-samples (V5054) (cond ((= () V5054) ()) ((and (cons? V5054) (and (cons? (hd V5054)) (and (cons? (tl (hd V5054))) (and (cons? (tl (tl (hd V5054)))) (and (cons? (tl (tl (tl (hd V5054))))) (and (= "ns/op" (hd (tl (tl (tl (hd V5054)))))) (and (or (= (hd (hd V5054)) "BenchmarkVMSumMid") (bf.report.worker "BenchmarkVMSumMid-" (hd (hd V5054)))) (and (not (= (hd (tl (hd V5054))) "")) (bf.report.digits (hd (tl (hd V5054)))))))))))) (cons (hd (tl (tl (hd V5054)))) (bf.report.go-samples (tl V5054)))) ((cons? V5054) (bf.report.go-samples (tl V5054))) (true (simple-error "partial function bf.report.go-samples"))))
 
-(defun bf.report.speed (V5025 V5026) (cond ((>= V5026 V5025) (cons "shen-joy" (cons (/ V5026 V5025) (cons "shen-go" ())))) (true (cons "shen-go" (cons (/ V5025 V5026) (cons "shen-joy" ()))))))
+(defun bf.report.speed (V5055 V5056) (cond ((>= V5056 V5055) (cons "shen-joy" (cons (/ V5056 V5055) (cons "shen-go" ())))) (true (cons "shen-go" (cons (/ V5055 V5056) (cons "shen-joy" ()))))))
 
-(defun bf.report.comparison (V5027 V5028 V5029) (bf.concat (cons V5027 (cons " is " (cons V5028 (cons "x faster than " (cons V5029 ())))))))
+(defun bf.report.comparison (V5057 V5058 V5059) (bf.concat (cons V5057 (cons " is " (cons V5058 (cons "x faster than " (cons V5059 ())))))))
 
-(defun bf.report.markdown (V5030 V5031 V5032 V5033) (cond ((and (cons? V5030) (and (cons? (tl V5030)) (and (cons? (tl (tl V5030))) (and (cons? (tl (tl (tl V5030)))) (and (cons? (tl (tl (tl (tl V5030))))) (and (cons? (tl (tl (tl (tl (tl V5030)))))) (and (cons? (tl (tl (tl (tl (tl (tl V5030))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl V5030)))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl (tl V5030))))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl (tl (tl V5030)))))))))) (and (= () (tl (tl (tl (tl (tl (tl (tl (tl (tl (tl V5030))))))))))) (and (cons? V5031) (and (cons? (tl V5031)) (and (cons? (tl (tl V5031))) (and (cons? (tl (tl (tl V5031)))) (and (cons? (tl (tl (tl (tl V5031))))) (and (= () (tl (tl (tl (tl (tl V5031)))))) (and (cons? V5032) (and (cons? (tl V5032)) (and (cons? (tl (tl V5032))) (and (cons? (tl (tl (tl V5032)))) (= () (tl (tl (tl (tl V5032)))))))))))))))))))))))))) (bf.concat (cons "# shen-joy vs shen-go benchmark
+(defun bf.report.markdown (V5060 V5061 V5062 V5063) (cond ((and (cons? V5060) (and (cons? (tl V5060)) (and (cons? (tl (tl V5060))) (and (cons? (tl (tl (tl V5060)))) (and (cons? (tl (tl (tl (tl V5060))))) (and (cons? (tl (tl (tl (tl (tl V5060)))))) (and (cons? (tl (tl (tl (tl (tl (tl V5060))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl V5060)))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl (tl V5060))))))))) (and (cons? (tl (tl (tl (tl (tl (tl (tl (tl (tl V5060)))))))))) (and (= () (tl (tl (tl (tl (tl (tl (tl (tl (tl (tl V5060))))))))))) (and (cons? V5061) (and (cons? (tl V5061)) (and (cons? (tl (tl V5061))) (and (cons? (tl (tl (tl V5061)))) (and (cons? (tl (tl (tl (tl V5061))))) (and (= () (tl (tl (tl (tl (tl V5061)))))) (and (cons? V5062) (and (cons? (tl V5062)) (and (cons? (tl (tl V5062))) (and (cons? (tl (tl (tl V5062)))) (= () (tl (tl (tl (tl V5062)))))))))))))))))))))))))) (bf.concat (cons "# shen-joy vs shen-go benchmark
 
-Measured " (cons (hd V5030) (cons " on " (cons (hd (tl V5030)) (cons " (" (cons (hd (tl (tl V5030))) (cons "). Revisions: shen-joy " (cons (hd (tl (tl (tl V5030)))) (cons ", shen-go " (cons (hd (tl (tl (tl (tl V5030))))) (cons ". Go toolchain: " (cons (hd (tl (tl (tl (tl (tl V5030)))))) (cons ". Image checksum: " (cons (hd (tl (tl (tl (tl (tl (tl V5030))))))) (cons ".
+Measured " (cons (hd V5060) (cons " on " (cons (hd (tl V5060)) (cons " (" (cons (hd (tl (tl V5060))) (cons "). Revisions: shen-joy " (cons (hd (tl (tl (tl V5060)))) (cons ", shen-go " (cons (hd (tl (tl (tl (tl V5060))))) (cons ". Go toolchain: " (cons (hd (tl (tl (tl (tl (tl V5060)))))) (cons ". Image checksum: " (cons (hd (tl (tl (tl (tl (tl (tl V5060))))))) (cons ".
 
 | Runtime | Median ns/op | Min-max ns/op | Samples |
 |---|---:|---:|---:|
-| shen-joy | " (cons (hd V5031) (cons " | " (cons (hd (tl V5031)) (cons "-" (cons (hd (tl (tl V5031))) (cons " | " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5030)))))))) (cons " |
-| shen-go | " (cons (hd V5032) (cons " | " (cons (hd (tl V5032)) (cons "-" (cons (hd (tl (tl V5032))) (cons " | " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5030)))))))) (cons " |
+| shen-joy | " (cons (hd V5061) (cons " | " (cons (hd (tl V5061)) (cons "-" (cons (hd (tl (tl V5061))) (cons " | " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5060)))))))) (cons " |
+| shen-go | " (cons (hd V5062) (cons " | " (cons (hd (tl V5062)) (cons "-" (cons (hd (tl (tl V5062))) (cons " | " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5060)))))))) (cons " |
 
-On this run, " (cons V5033 (cons " for this kernel. This is one narrow VM comparison, not a claim about full Shen performance.
+On this run, " (cons V5063 (cons " for this kernel. This is one narrow VM comparison, not a claim about full Shen performance.
 
-Raw ns/op samples: shen-joy [" (cons (hd (tl (tl (tl V5031)))) (cons "]; shen-go [" (cons (hd (tl (tl (tl V5032)))) (cons "].
+Raw ns/op samples: shen-joy [" (cons (hd (tl (tl (tl V5061)))) (cons "]; shen-go [" (cons (hd (tl (tl (tl V5062)))) (cons "].
 
 ## Method
 
-The shared workload is a first-order self-tail-recursive sum from 8000 to zero; both return 32004000. It exercises calls, tail calls, locals, integer equality, addition, subtraction, and branching. shen-joy executes " (cons (hd (tl (tl (tl (tl V5031))))) (cons " bytecode instructions per operation.
+The shared workload is a first-order self-tail-recursive sum from 8000 to zero; both return 32004000. It exercises calls, tail calls, locals, integer equality, addition, subtraction, and branching. shen-joy executes " (cons (hd (tl (tl (tl (tl V5061))))) (cons " bytecode instructions per operation.
 
 Parsing, image decoding, Shen kernel boot, and process startup are outside the timed regions. shen-joy loads and validates the image once, warms up, then times repeated calls to the allocation-free VM. shen-go uses its Go benchmark BenchmarkVMSumMid, which defines the KLambda function and parses the call before timing repeated Eval operations. The runtime entry APIs differ slightly, so treat the ratio as directional and reproduce it on the deployment CPU.
 
 Reproduce from the Bifrost checkout:
 
 ~~~sh
-nix run .#env -- shen-go shen-joy -- bifrost bench shen-joy-vs-shen-go --samples " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5030)))))))) (cons " --iterations " (cons (hd (tl (tl (tl (tl (tl (tl (tl (tl V5030))))))))) (cons " --benchtime " (cons (hd (tl (tl (tl (tl (tl (tl (tl (tl (tl V5030)))))))))) (cons "
+nix run .#env -- shen-go shen-joy -- bifrost bench shen-joy-vs-shen-go --samples " (cons (hd (tl (tl (tl (tl (tl (tl (tl V5060)))))))) (cons " --iterations " (cons (hd (tl (tl (tl (tl (tl (tl (tl (tl V5060))))))))) (cons " --benchtime " (cons (hd (tl (tl (tl (tl (tl (tl (tl (tl (tl V5060)))))))))) (cons "
 ~~~
 " ()))))))))))))))))))))))))))))))))))))))))))))))) (true (simple-error "partial function bf.report.markdown"))))
 

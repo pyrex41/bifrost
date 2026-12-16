@@ -16,6 +16,14 @@ grep -Fx 'PASS tiny-self-suite' result
 sed 's/ALL PASS/MISSING/' demo/bifrost.suite.json >demo/bad.json
 if "$runner" --suite demo/bad.json >bad 2>&1; then exit 1; fi
 grep -E '^tiny-self-suite +FAIL +FAIL +FAIL' bad
+grep -F 'ports AGREE but marker "MISSING" absent' bad
+# Table values constrain only a documented divergence.
+jq '.cases[0].table={"shen-jit":"stale"}' demo/bifrost.suite.json >demo/unpinned.json
+"$runner" --suite demo/unpinned.json >unpinned
+diff -u baseline unpinned
+jq '.cases[0].known_divergence="fixture"' demo/unpinned.json >demo/pinned.json
+if "$runner" --suite demo/pinned.json >pinned 2>&1; then exit 1; fi
+grep -F 'left documented bucket "stale"' pinned
 mkdir -p tests/sub.json root/override default
 printf 'first' >default/token
 printf 'second' >root/override/token

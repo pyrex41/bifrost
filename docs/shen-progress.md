@@ -362,3 +362,19 @@ runs of the emitted kernel with identical program code printed count=2
 for the baseline and count=4 for the injected error. The Swift kernel
 fault replay was a separate local experiment. CI uses Shen/Go for that
 probe and Swift for the independent full and sliced application replay.
+
+## Shared judge diagnostics
+
+The Shen judge now interprets optional divergence pins and formats failure
+diagnostics in both launchers. A missing table entry is distinct from an
+empty string. An undocumented table cannot turn agreement into a failure.
+The default launcher retains byte quoting and bucket ordering. The image
+uses JSON quoting and its existing Shen bucket sorter.
+
+On macOS arm64 the 700 judge comparisons, five hush checks, full and
+sliced controller verification and open and closed image suites passed.
+A project suite with a stale table passed until the case declared a known
+divergence, then identified the port and stale value. The composed fault
+reported 10946 instead of 6765. The closed executable measured 910,096
+bytes with the relative toolchain path. The kernel slice stayed at
+21,020 bytes.
