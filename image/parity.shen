@@ -33,17 +33,19 @@
   (:result.ok R) Name -> (if (process.success? R) true
     (error "Yggdrasil failed on ~A: ~A" Name (buffer.string (process.error-bytes R)))))
 
+(define bf.export-limits
+  [Ms []] -> [[timeout Ms]]
+  [Ms Env] -> [[timeout Ms] [environment Env]])
+
 (define bf.export
   Work Ygg File [Name Bin] ->
     (let Dir (bf.scratch (fs.temp-directory Work "shake-"))
          Adapter (bf.get (value *bf-adapters*) Name [])
          Prefix (bf.get Adapter "launcher" [])
          Host (bf.separate " " (append Prefix [Bin]))
-         Style (if (= Name "shen-lua") ["--eval-style" "positional"] [])
-         Limits (if (= Name "shen-julia")
-                    [[timeout 600000] [environment [["YGGDRASIL_LONG_HOST" "1"]]]]
-                    [[timeout 300000]])
-         R (process.run Ygg ["shake" File Dir "--host" Host | Style] (buffer.new 0)
+         Plan (bf.export-plan Name File Dir Host)
+         Limits (bf.export-limits (tl Plan))
+         R (process.run Ygg (hd Plan) (buffer.new 0)
               [[stdout-limit 1048576] [stderr-limit 1048576] | Limits])
          Ok (bf.export-ok R Name)
          (bf.artifacts Dir)))
@@ -64,7 +66,9 @@
     (let Caller (value *bf-caller*)
          Root (bf.resolve Caller (bf.environment "BIFROST_YGGDRASIL_DIR" "../yggdrasil") "")
          Ygg (bf.shaker)
-         File (bf.resolve Root (hd (json.parse (bf.get C "shake_files" "[]") [])) "")
+         Source (bf.parity-source (json.parse (bf.get C "shake_files" "[c#34;tests/fib.shenc#34;]") []))
+         File (if (= Source "") (simple-error "shake_files requires one entry point")
+                                (bf.resolve Root Source ""))
          Builds (map (bf.repeat-build Work Ygg File) Ports)
          Name (bf.get C "name" "")
          Same (= agree (bf.parity-policy Builds))

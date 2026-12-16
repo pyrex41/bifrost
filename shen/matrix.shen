@@ -187,3 +187,16 @@
   [K M R _] [[K M R _] | _] -> users
   [K M _ _] [[K M _ _] | _] -> report
   _ _ -> artifacts)
+
+\\ A shake invocation takes one entry point, including any leading loads.
+(define bf.parity-source
+  [File] -> File where (string? File)
+  _ -> "")
+
+(define bf.export-plan
+  Name File Dir Host ->
+    (let Extra (if (= Name "shen-lua") ["--eval-style" "positional"] [])
+         Args ["shake" File Dir "--host" Host | Extra]
+         (if (= Name "shen-julia")
+             [Args 600000 [["YGGDRASIL_LONG_HOST" "1"]]]
+             [Args 300000 []])))

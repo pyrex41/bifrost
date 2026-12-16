@@ -181,3 +181,19 @@ func sameScope(a, b map[string]string) bool {
 	}
 	return true
 }
+
+func TestParitySource(t *testing.T) {
+	for raw, want := range map[string]string{
+		"":                    "tests/fib.shen",
+		`["a\"b.shen"]`:       `a"b.shen`,
+		`["a.shen","b.shen"]`: "",
+		`["a.shen"`:           "",
+		`[123]`:               "",
+		`[]`:                  "",
+		`null`:                "",
+	} {
+		if got := paritySource(raw); got != want {
+			t.Errorf("%s: got %q want %q", raw, got, want)
+		}
+	}
+}

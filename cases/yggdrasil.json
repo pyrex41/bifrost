@@ -10,7 +10,7 @@
         "43.7"
       ],
       "shake_files": "[\"tests/fib.shen\"]",
-      "doc": "HEAVY (gate behind --heavy): run (yggdrasil.shake [\"tests/fib.shen\"] OUT) on each host from the yggdrasil repo and assert the produced kernel.kl + yggdrasil.manifest are BYTE-IDENTICAL across all available hosts. The user KL (fib.kl) differs only by gensym counter, so it is NOT asserted. Hosts are driven WITHOUT -q (shen-lua/shen-rust would otherwise silence pr -> zero-byte artefacts). Set $BIFROST_YGGDRASIL_DIR to relocate the repo; if absent, the case is SKIPPED, not failed."
+      "doc": "Run with --heavy and at least two compatible hosts. Compare kernel.kl and yggdrasil.manifest byte for byte. BIFROST_PARITY_USER_KL=1 also requires the text manifest, repeatable exports and scope-equivalent user code. The POSIX image always performs these checks. Set BIFROST_YGGDRASIL_DIR to locate the source checkout."
     },
     {
       "name": "yggdrasil-shake-parity-43.4",

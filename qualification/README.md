@@ -69,3 +69,9 @@ expected initialization-order refusal. Successful exports must have
 valid user records and nonempty files. The test compares the kernel and
 both manifests byte for byte and normalizes lexical bindings in each
 user module. It does not execute every program in this corpus.
+
+The test builds the original external compiler with Yggdrasil's
+scripts/build-reference.sh overlay. Each source starts with a sentinel
+in its sibling .kl file. The test requires the original compiler to
+replace the sentinel and the composed compiler to preserve it. This
+also detects an accidentally shared compiler in the two comparisons.

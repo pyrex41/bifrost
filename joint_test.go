@@ -185,6 +185,12 @@ func TestMemoryBootstrap(t *testing.T) {
 	if !filepath.IsAbs(repo) {
 		t.Fatal("missing Yggdrasil checkout")
 	}
+	reference := filepath.Join(t.TempDir(), "original")
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	if out, err := exec.CommandContext(ctx, filepath.Join(repo, "scripts/build-reference.sh"), reference).CombinedOutput(); err != nil {
+		t.Fatalf("build reference: %v %.512s", err, out)
+	}
 	files, err := filepath.Glob(filepath.Join(repo, "tests", "*.shen"))
 	if err != nil || len(files) < 28 {
 		t.Fatalf("fixture corpus: %d files, %v", len(files), err)
@@ -222,14 +228,21 @@ func TestMemoryBootstrap(t *testing.T) {
 				args := []string{"shake", name, dir}
 				bin := os.Getenv("BIFROST_YGGDRASIL_IMAGE")
 				if mode == "external" {
-					bin = os.Getenv("BIFROST_YGGDRASIL_BIN")
+					bin = reference
 					args = append(args, "--host", os.Getenv("BIFROST_SHEN_JIT"))
 				}
 				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 				cmd := exec.CommandContext(ctx, bin, args...)
+				sibling := filepath.Join(root, strings.TrimSuffix(name, ".shen")+".kl")
+				if err := os.WriteFile(sibling, []byte("sentinel"), 0600); err != nil {
+					t.Fatal(err)
+				}
 				cmd.Dir = root
 				out, err := cmd.CombinedOutput()
 				cancel()
+				if unchanged := read(t, sibling) == "sentinel"; unchanged != (mode == "memory") {
+					t.Fatalf("%s unexpected intermediate-file behavior", mode)
+				}
 				if name == "init-order-bad.shen" {
 					if err == nil || !strings.Contains(string(out), "FAIL init-order") || fileExists(filepath.Join(dir, "kernel.kl")) {
 						t.Fatalf("%s failed rejection: %v %.256s", mode, err, out)

@@ -263,3 +263,8 @@ Set BIFROST_PARITY_JULIA=1 to include Julia in the default parity run.
 Each Julia export gets ten minutes. image/verify-parity.sh exercises both
 launchers against real JIT and Scheme builds and requires exit 1 for
 independent changes to user code and the text manifest.
+
+The shared Shen export plan supplies host arguments, deadlines and
+environment overrides to both launchers. The shake_files field must
+encode a single entry point. Invalid JSON or multiple entry points
+fail the comparison. A single entry point may load additional sources.

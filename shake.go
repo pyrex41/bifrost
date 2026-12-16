@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"os"
@@ -178,10 +179,8 @@ func yggdrasilRepoDir() string {
 	return filepath.Join(cwd, "..", "yggdrasil")
 }
 
-// runYggdrasilParity shakes the program on EACH available host (via the Go
-// yggdrasil CLI's --host) and asserts the produced kernel.kl + manifest are
-// byte-identical across hosts (the user KL differs only by gensym counter, so
-// it is not compared).
+// Compare compatible stage-one hosts. Strict mode repeats every build,
+// compares both manifests and checks user code modulo lexical renaming.
 func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	// A host on another kernel is refused by the shaker, by design.
 	strictUsers := os.Getenv("BIFROST_PARITY_USER_KL") == "1"
@@ -211,16 +210,9 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	}
 	ygg := resolveYggdrasil()
 	repo := yggdrasilRepoDir()
-	// shake_files is a JSON array literal like ["tests/fib.shen"]; take the first.
-	rel := "tests/fib.shen"
-	if c.ShakeFiles != "" {
-		s := strings.Trim(c.ShakeFiles, "[]")
-		if i := strings.IndexByte(s, '"'); i >= 0 {
-			s = s[i+1:]
-			if j := strings.IndexByte(s, '"'); j >= 0 {
-				rel = s[:j]
-			}
-		}
+	rel := paritySource(c.ShakeFiles)
+	if rel == "" {
+		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "shake_files requires one entry point"}
 	}
 	prog := filepath.Join(repo, rel)
 	if ygg == nil || !fileExists(filepath.Join(repo, "yggdrasil.shen")) || !fileExists(prog) {
@@ -251,19 +243,17 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 		r := results[name]
 		run := func(out string) (map[string]string, error) {
 			launcher := append(append([]string{}, im.Cfg.Launcher...), im.Bin)
-			argv := append(append([]string{}, ygg...), "shake", prog, out, "--host", strings.Join(launcher, " "))
-			if name == "shen-lua" {
-				argv = append(argv, "--eval-style", "positional")
-			}
-			limit := timeoutHeavy
-			if name == "shen-julia" {
-				limit = 10 * time.Minute
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), limit)
+			plan := kl.ListToSlice(shenCall("bf.export-plan", kl.MakeString(name), kl.MakeString(prog), kl.MakeString(out), kl.MakeString(strings.Join(launcher, " "))))
+			argv := append(append([]string{}, ygg...), stringList(plan[0])...)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Duration(kl.GetNumber(plan[1]))*time.Millisecond)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-			if name == "shen-julia" {
-				cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
+			if plan[2] != kl.Nil {
+				cmd.Env = os.Environ()
+				for _, pair := range kl.ListToSlice(plan[2]) {
+					entry := stringList(pair)
+					cmd.Env = append(cmd.Env, entry[0]+"="+entry[1])
+				}
 			}
 			cmd.Stderr = os.Stderr
 			if err := cmd.Run(); err != nil {
@@ -317,6 +307,17 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 		}
 	}
 	return res
+}
+
+func paritySource(raw string) string {
+	if raw == "" {
+		return "tests/fib.shen"
+	}
+	var files []string
+	if json.Unmarshal([]byte(raw), &files) != nil {
+		return ""
+	}
+	return kl.GetString(shenCall("bf.parity-source", shenStrings(files)))
 }
 
 func parityFiles(dir string, strict bool) (map[string]string, error) {
