@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+unset SHEN_JIT_PATH SHEN_JIT_IMAGE
 dest=${1:?new image directory}
 case ${2:---closed} in
   --open) set -- --open ;;
@@ -45,7 +46,10 @@ if [ "$1" = --closed ]; then
 else
   cp image/bench.shen "$work/"
 fi
-(cd "$work" && "$jit" build bifrost.shenmod "$@" -o "$dest/bifrost-image")
+# Shen/JIT records module search roots in the saved heap. Invoke it
+# through a stable relative name without changing the installed tree.
+ln -s "$(dirname "$jit")" "$work/toolchain"
+(cd "$work" && ./toolchain/"$(basename "$jit")" build bifrost.shenmod "$@" -o "$dest/bifrost-image")
 cp -R skills programs benchmarks/sum-mid.sjk image/bifrost LICENSE "$dest/"
 mkdir "$dest/jit-licenses"
 cp "$(dirname "$jit")"/LICENSE*.txt "$dest/jit-licenses/"
