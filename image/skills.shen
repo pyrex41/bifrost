@@ -184,13 +184,14 @@
          Dest (bf.resolve (value *bf-caller*) To "")
          Present (result.ok? (fs.lstat Dest))
          Preview (if Dry (output "would install ~A -> ~A~%" Name To) done)
-         Allow (if (and Present (not Force)) (error "~A exists (use --force to replace it)" To) true)
+         Action (bf.skill-action Present Force Dry)
+         Allow (if (= Action refuse) (error "~A exists (use --force to replace it)" To) true)
          Source (fs.join "skills" Name)
          Files (bf.tree Source "")
-         Selected (if (= Target "raw") (bf.filter (/. X (= ".md" (fs.extension X))) Files) Files)
+         Selected (bf.skill-files (= Target "raw") Files)
          Ready (if (= Selected []) (simple-error "empty skill") true)
-         Result (if Dry (map (/. F (output "  ~A~%" (fs.join To F))) Selected)
-                    (do (bf.replace-skill Source Selected Dest Present)
+         Result (if (= Action preview) (map (/. F (output "  ~A~%" (fs.join To F))) Selected)
+                    (do (bf.replace-skill Source Selected Dest Action)
                         (output "installed ~A -> ~A~%" Name To)))
          true))
 
@@ -211,7 +212,7 @@
          (bf.unwrap (fs.copy-file (fs.join Source Rel) File 16777216))))
 
 (define bf.replace-skill
-  Source Files Dest Present ->
+  Source Files Dest Action ->
     (let Parent (fs.parent Dest)
          Ready (bf.unwrap (fs.mkdirs Parent))
          Same (if (= (bf.unwrap (fs.real-path Parent)) (bf.unwrap (fs.real-path "skills")))
@@ -219,10 +220,18 @@
          Temp (bf.scratch (fs.temp-directory Parent ".bifrost-"))
          Stage (fs.join Temp "new")
          Old (fs.join Temp "old")
-         Copied (trap-error (map (bf.copy-item Source Stage) Files)
-                  (/. E (do (bf.discard Temp) (simple-error (error-to-string E)))))
-         Backup (if Present (bf.unwrap (fs.rename Dest Old)) done)
-         Placed (trap-error (bf.unwrap (fs.rename Stage Dest))
-                  (/. E (do (if Present (bf.unwrap (fs.rename Old Dest)) done)
-                            (bf.discard Temp) (simple-error (error-to-string E)))))
-         (bf.discard Temp)))
+         IO (bf.skill-io Source Files Dest Temp Stage Old)
+         Problem (bf.publish-skill Action IO)
+         (if (= Problem "") done (simple-error Problem))))
+
+(define bf.skill-io
+  Source Files Dest Temp Stage Old Op ->
+    (trap-error
+      (do (cond ((= Op copy) (map (bf.copy-item Source Stage) Files))
+                ((= Op backup) (bf.unwrap (fs.rename Dest Old)))
+                ((= Op place) (bf.unwrap (fs.rename Stage Dest)))
+                ((= Op restore) (bf.unwrap (fs.rename Old Dest)))
+                ((= Op discard) (bf.discard Temp))
+                (true (simple-error "unknown skill operation")))
+          "")
+      (/. E (if (= Op restore) (cn Old (cn ": " (error-to-string E))) (error-to-string E)))))

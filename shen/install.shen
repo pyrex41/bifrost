@@ -144,3 +144,45 @@
 (define bf.missing-launcher
   "" -> (bf.missing-launcher "?")
   Env -> (bf.concat ["launcher not found (set $" Env " or build it)"]))
+
+\\ Both launchers use the same case-sensitive Markdown suffix and preserve
+\\ the source walk order. A raw installation never copies non-Markdown files.
+(define bf.skill-files
+  false Files -> Files
+  true [] -> []
+  true [F | Fs] -> [F | (bf.skill-files true Fs)] where (bf.markdown-name F)
+  true [_ | Fs] -> (bf.skill-files true Fs))
+
+(define bf.markdown-name
+  ".md" -> true
+  "" -> false
+  Name -> (bf.markdown-name (tlstr Name)))
+
+(define bf.skill-action
+  true false _ -> refuse
+  _ _ true -> preview
+  true true false -> replace
+  false _ false -> create)
+
+\\ IO receives one operation on a private staging directory. An empty
+\\ string means success. If restoration fails, leave the backup intact.
+(define bf.publish-skill
+  replace IO -> (bf.skill-steps [copy backup place] IO false)
+  create IO -> (bf.skill-steps [copy place] IO false))
+
+(define bf.skill-steps
+  [] IO _ -> (IO discard)
+  [Step | Rest] IO Saved ->
+    (let Problem (IO Step)
+         (if (= Problem "")
+             (bf.skill-steps Rest IO (= Step backup))
+             (bf.skill-recover Problem IO Saved))))
+
+(define bf.skill-recover
+  Problem IO false ->
+    (let Cleanup (IO discard)
+         (if (= Cleanup "") Problem (cn Problem (cn "; cleanup failed: " Cleanup))))
+  Problem IO true ->
+    (let Error (IO restore)
+         (if (= Error "") (bf.skill-recover Problem IO false)
+             (cn Problem (cn "; restore failed: " Error)))))

@@ -185,44 +185,87 @@ func selectSkills(fsys fs.FS, args []string) ([]string, bool) {
 	return stringList(selection), true
 }
 
-// installSkill copies NAME from fsys into dest. An existing dest is left
-// alone unless force, in which case it is replaced whole, so files a newer
-// version dropped do not linger. mdOnly copies only Markdown files.
+// installSkill supplies filesystem operations to the shared Shen installer.
+// No destination is moved until every selected file has been staged.
 func installSkill(fsys fs.FS, name, dest string, mdOnly, force, dry bool) error {
-	if _, err := os.Lstat(dest); err == nil {
-		if !force {
-			return fmt.Errorf("%s exists (use --force to replace it)", dest)
-		}
-		if !dry {
-			if err := os.RemoveAll(dest); err != nil {
-				return err
-			}
-		}
+	_, err := os.Lstat(dest)
+	if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	src := name
-	return fs.WalkDir(fsys, src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	action := shenCall("bf.skill-action", controllerBool(err == nil), controllerBool(force), controllerBool(dry))
+	if kl.GetSymbol(action) == "refuse" {
+		return fmt.Errorf("%s exists (use --force to replace it)", dest)
+	}
+	var files []string
+	if err := fs.WalkDir(fsys, name, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, strings.TrimPrefix(p, name+"/"))
 		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(p, src), "/")
-		out := filepath.Join(dest, filepath.FromSlash(rel))
-		if d.IsDir() {
-			if dry {
-				return nil
+		return err
+	}); err != nil {
+		return err
+	}
+	files = stringList(shenCall("bf.skill-files", controllerBool(mdOnly), shenStrings(files)))
+	if len(files) == 0 {
+		return fmt.Errorf("empty skill")
+	}
+	if kl.GetSymbol(action) == "preview" {
+		for _, file := range files {
+			fmt.Printf("  %s\n", filepath.Join(dest, filepath.FromSlash(file)))
+		}
+		return nil
+	}
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0755); err != nil {
+		return err
+	}
+	temp, err := os.MkdirTemp(parent, ".bifrost-")
+	if err != nil {
+		return err
+	}
+	stage, old := filepath.Join(temp, "new"), filepath.Join(temp, "old")
+	return publishSkill(action, func(op string) error {
+		switch op {
+		case "copy":
+			for _, file := range files {
+				b, err := fs.ReadFile(fsys, path.Join(name, file))
+				if err != nil {
+					return err
+				}
+				out := filepath.Join(stage, filepath.FromSlash(file))
+				if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(out, b, 0644); err != nil {
+					return err
+				}
 			}
-			return os.MkdirAll(out, 0o755)
-		}
-		if mdOnly && !strings.HasSuffix(p, ".md") {
 			return nil
+		case "backup":
+			return os.Rename(dest, old)
+		case "place":
+			return os.Rename(stage, dest)
+		case "restore":
+			return os.Rename(old, dest)
+		case "discard":
+			return os.RemoveAll(temp)
+		default:
+			return fmt.Errorf("unknown skill operation %q", op)
 		}
-		if dry {
-			fmt.Printf("  %s\n", out)
-			return nil
-		}
-		b, err := fs.ReadFile(fsys, p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(out, b, 0o644)
 	})
+}
+
+// The callback is scoped to this call. It must not reenter the controller.
+func publishSkill(action kl.Obj, step func(string) error) error {
+	io := kl.MakeNative(func(c *kl.ControlFlow) {
+		msg := ""
+		if err := step(kl.GetSymbol(c.Get(1))); err != nil {
+			msg = err.Error()
+		}
+		c.Return(kl.MakeString(msg))
+	}, 1)
+	if msg := kl.GetString(shenCall("bf.publish-skill", action, io)); msg != "" {
+		return fmt.Errorf("%s", msg)
+	}
+	return nil
 }
