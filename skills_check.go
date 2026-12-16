@@ -101,12 +101,6 @@ func skillPrograms(fsys fs.FS, names []string) ([]shenProgram, error) {
 	return progs, nil
 }
 
-const (
-	markOK       = "BIFROST-SKILL-OK"
-	markAccepted = "BIFROST-SKILL-ACCEPTED"
-	markRejected = "BIFROST-SKILL-REJECTED"
-)
-
 // checkExpr is the expression a port evaluates to check one program: load the
 // earlier files under (tc +), then the block's own file.
 // files[i] holds blocks[i]; the last is the block under check.
@@ -118,14 +112,18 @@ func checkExpr(blocks []shenBlock, files []string) string {
 	return kl.GetString(shenCall("bf.skill-check", listObjects(rows), kl.MakeString(blocks[len(blocks)-1].Mode)))
 }
 
-func judgeCheck(mode, out string) (bool, string) {
-	_, tail, rejected := strings.Cut(out, markRejected)
-	line, _, _ := strings.Cut(tail, "\n")
-	why := strings.TrimSpace(line)
-	reason := kl.GetString(shenCall("bf.skill-verdict", kl.MakeString(mode),
-		controllerBool(strings.Contains(out, markOK)), controllerBool(strings.Contains(out, markAccepted)),
-		controllerBool(rejected), controllerBool(strings.Contains(why, "type error")), kl.MakeString(why)))
-	return reason == "", reason
+func skillResult(mode string, r runResult) string {
+	lines := strings.Split(r.Out, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
+	}
+	issue := ""
+	if r.Timeout {
+		issue = "timed out"
+	} else if r.Truncated {
+		issue = "output truncated"
+	}
+	return kl.GetString(shenCall("bf.skill-result", kl.MakeString(mode), shenStrings(lines), kl.MakeString(issue), controllerBool(r.Rc == 0)))
 }
 
 func cmdSkillsCheck(rest []string) int {
@@ -186,24 +184,13 @@ func cmdSkillsCheck(rest []string) int {
 		}
 		expr := checkExpr(blocks, files)
 		r := runInvocation(buildArgv(im, aCase{Mode: "eval", Expr: expr}, ""), timeoutDefault, true, "")
-		pass, why := judgeCheck(p.Block.Mode, r.Out)
-		if r.Timeout {
-			pass, why = false, "timed out"
-		} else if pass && r.Rc != 0 {
-			pass, why = false, "host exited unsuccessfully"
-		}
-		where := path.Clean(p.Block.File) + fmt.Sprintf(":%d", p.Block.Line)
-		mode := p.Block.Mode
-		if p.Block.Untyped {
-			mode = "untyped"
-		}
-		if pass {
-			fmt.Printf("PASS %s (%s)\n", where, mode)
-		} else {
+		b := p.Block
+		why := skillResult(b.Mode, r)
+		fmt.Println(kl.GetString(shenCall("bf.skill-row", kl.MakeString(path.Clean(b.File)), kl.MakeNumber(float64(b.Line)), kl.MakeString(b.Mode), controllerBool(b.Untyped), kl.MakeString(why))))
+		if why != "" {
 			failed++
-			fmt.Printf("FAIL %s (%s): %s\n", where, mode, why)
 		}
-		if *verbose || !pass {
+		if *verbose || why != "" {
 			for _, l := range strings.Split(strings.TrimRight(r.Out, "\n"), "\n") {
 				fmt.Printf("    | %s\n", l)
 			}

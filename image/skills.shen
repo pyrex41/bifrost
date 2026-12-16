@@ -110,32 +110,20 @@
          Bad (bf.check-result File Last V R)
          (bf.check-all Work Bin Config V Rest (+ Count Bad))))
 
-(define bf.reject-line
-  [] -> []
-  [[_ (@s "BIFROST-SKILL-REJECTED" Text)] | _] -> [(bf.trim Text)]
-  [_ | Xs] -> (bf.reject-line Xs))
-
 (define bf.check-result
   File Block V (:result.err (@p E _)) -> (bf.check-report File Block V "" (io.error-message E))
   File Block V (:result.ok R) ->
     (let Mode (hd (tl Block))
          Text (cn (buffer.string (process.output-bytes R)) (buffer.string (process.error-bytes R)))
          Lines (bf.md-lines Text)
-         Reject (bf.reject-line Lines)
-         Reason (if (= Reject []) "" (hd Reject))
          Tokens (map (/. L (hd (tl L))) Lines)
-         Why (bf.skill-verdict Mode (element? "BIFROST-SKILL-OK" Tokens)
-              (element? "BIFROST-SKILL-ACCEPTED" Tokens) (cons? Reject)
-              (bf.includes (explode "type error") (explode Reason)) Reason)
-         (bf.check-report File Block V Text
-           (if (and (= Why "") (not (process.success? R))) "host exited unsuccessfully" Why))))
+         Why (bf.skill-result Mode Tokens "" (process.success? R))
+         (bf.check-report File Block V Text Why)))
 
 (define bf.check-report
   File [Line Mode _ Untyped _] V Text Why ->
     (let Passed (= Why "")
-         Label (if Untyped "untyped" Mode)
-         Message (output "~A ~A:~A (~A)~A~%" (if Passed "PASS" "FAIL") File Line Label
-                    (if Passed "" (cn ": " Why)))
+         Message (output "~A~%" (bf.skill-row File Line Mode Untyped Why))
          Details (if (or V (not Passed))
                   (map (/. L (output "    | ~A~%" (hd L))) (bf.md-lines Text)) [])
          (if Passed 0 1)))

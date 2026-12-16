@@ -378,3 +378,11 @@ divergence, then identified the port and stale value. The composed fault
 reported 10946 instead of 6765. The closed executable measured 910,096
 bytes with the relative toolchain path. The kernel slice stayed at
 21,020 bytes.
+
+## Launcher discovery and skills evidence
+
+The controller now orders environment and registry candidates, selects the LuaRocks fallback, maps OS keys (including Windows to win32) and formats a missing-launcher diagnostic. Go uses native path resolution. The POSIX image accepts an absolute path from `command -v shen` only after the port and kernel probes succeed. This optional fallback requires a shell. Explicit adapter paths work without the probe.
+
+Both launchers use Shen to read skill markers and render each result. The earlier substring test could accept an echoed command. Records now occupy a whole trimmed line. Shen/JIT can both print a marker and return its value, so identical records are permitted. Conflicting records and successful text followed by a failing process are rejected. The ordinary fixtures are compared with the old checker in `skills_oracle_test.go`. Malformed concatenated markers intentionally differ from its substring semantics. The process adapters still supply timeouts and stream limits.
+
+Use the pinned bootstrap for byte comparisons of generated inputs. Different hosts allocate different variable names. The joint tests compare those exports with lexical scope preserved and replay them downstream.

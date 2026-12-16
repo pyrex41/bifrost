@@ -67,9 +67,31 @@
   Base Name ->
    (let Config (bf.get (value *bf-adapters*) Name [])
         Env (bf.get Config "env" "")
-        Override (if (= Env "") "" (bf.find-path (value *bf-caller*) (fs.getenv Env)))
-        Binary (if (= Override "") (bf.find-path Base (bf.get Config "default_paths" [])) Override)
-        [Name Binary]))
+        Override (if (= Env "") "" (bf.environment Env ""))
+        Plan (if (= "" (bf.get Config "unavailable" ""))
+                 (bf.launcher-plan Name Override (bf.get Config "default_paths" [])) [])
+        [Name (bf.locate Base Config Plan)]))
+
+(define bf.locate
+  _ _ [] -> ""
+  _ Config ["probe" Command] -> (trap-error (bf.lua-path Config Command) (/. E ""))
+  Base Config [Origin Path | Rest] ->
+    (let Dir (if (= Origin "caller") (value *bf-caller*) Base)
+         Hit (bf.find-path Dir [Path])
+         (if (= "" Hit) (bf.locate Base Config Rest) Hit)))
+
+(define bf.probe-text
+  Bin Args ->
+    (let R (process.run Bin Args (buffer.new 0)
+              [[cwd (value *bf-caller*)] [timeout 15000] [stdout-limit 65536] [stderr-limit 65536]])
+         (bf.text (buffer.string (process.output-bytes (bf.success R))))))
+
+(define bf.lua-path
+  Config Command ->
+    (let Path (bf.probe-text "sh" ["-c" "command -v c#34;$1c#34;" "sh" Command])
+         (if (and (not (= Path "")) (and (= (pos Path 0) "/")
+              (and (= "shen-lua" (bf.probe-text Path ["-e" "(port)"])) (bf.current Config Path))))
+             Path "")))
 
 (define bf.registry-base
   -> (let Caller (value *bf-caller*)
@@ -108,7 +130,7 @@
 (define bf.effective
   [(@s "_" Name) Data] -> [(cn "_" Name) Data]
   [Name Raw] ->
-    (let OS (bf.get (bf.get Raw "os_overrides" []) (value *bf-platform*) [object])
+    (let OS (bf.get (bf.get Raw "os_overrides" []) (bf.registry-platform (value *bf-platform*)) [object])
          Config (bf.merge-config Raw OS)
          Choices (bf.get Config "kernels" [object])
          Keys (map (fn hd) (tl Choices))

@@ -36,3 +36,23 @@ rc=0
 "$runner" eval >missing 2>&1 || rc=$?
 test "$rc" = 2
 grep 'need -e EXPR' missing
+
+# Exercise the final LuaRocks fallback with no registry or environment hit.
+mkdir -p "lua tools"
+cat >"lua tools/shen" <<'LAUNCH'
+#!/bin/sh
+case "$2" in
+  '(port)') echo "$FAKE_PORT" ;;
+  '(version)') echo "$FAKE_KERNEL" ;;
+  *) echo 42 ;;
+esac
+LAUNCH
+chmod +x "lua tools/shen"
+echo '{"shen-lua":{"kernel":"43.7","default_paths":["absent"],"eval":["{bin}","-e","{expr}"]}}' >lua.json
+export PATH="$PWD/lua tools:$PATH" BIFROST_ADAPTERS="$PWD/lua.json" FAKE_PORT=shen-lua FAKE_KERNEL=43.7
+unset SHEN_KERNEL
+"$runner" eval --impl shen-lua -e '(+ 40 2)' >answer
+grep -Fx 42 answer
+if FAKE_PORT=shen-go "$runner" eval --impl shen-lua -e '(+ 40 2)' >wrong 2>&1; then exit 1; fi
+if FAKE_KERNEL=42 "$runner" eval --impl shen-lua -e '(+ 40 2)' >wrong 2>&1; then exit 1; fi
+if SHEN_KERNEL=42 "$runner" eval --impl shen-lua -e '(+ 40 2)' >wrong 2>&1; then exit 1; fi

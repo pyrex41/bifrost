@@ -121,7 +121,7 @@
     (let Config (bf.get (value *bf-adapters*) Name [])
          Kernel (if (and Live (not (= Bin ""))) (bf.version Config Bin) (bf.get Config "kernel" ""))
          Why (if (= "" (bf.get Config "unavailable" ""))
-                  (bf.concat ["launcher not found (set $" (bf.get Config "env" "?") " or build it)"])
+                  (bf.missing-launcher (bf.get Config "env" ""))
                   (cn "unsupported kernel " (bf.get Config "unavailable" "")))
          [Name Kernel (bf.get Config "status" "") Bin Why]))
 

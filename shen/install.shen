@@ -124,3 +124,23 @@
   Dir Remote Ref Existing Out Steps ->
     (let Clone (if Existing [] [["" ["git" "clone" "--" Remote Dir] []]])
          (append Clone (append (bf.checkout Dir Remote Ref Existing) (bf.recipe Dir Out Steps)))))
+
+(define bf.registry-platform
+  "windows" -> "win32"
+  "darwin" -> "darwin"
+  _ -> "linux")
+
+(define bf.default-launchers
+  [] Tail -> Tail
+  ["" | Xs] Tail -> (bf.default-launchers Xs Tail)
+  [Path | Xs] Tail -> ["registry" Path | (bf.default-launchers Xs Tail)])
+
+(define bf.launcher-plan
+  Name Override Defaults ->
+    (let Last (if (= Name "shen-lua") ["probe" "shen"] [])
+         Paths (bf.default-launchers Defaults Last)
+         (if (= Override "") Paths ["caller" Override | Paths])))
+
+(define bf.missing-launcher
+  "" -> (bf.missing-launcher "?")
+  Env -> (bf.concat ["launcher not found (set $" Env " or build it)"]))

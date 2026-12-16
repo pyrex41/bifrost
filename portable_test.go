@@ -594,3 +594,11 @@ func TestDeploymentEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestRegistryPlatform(t *testing.T) {
+	for os, key := range map[string]string{"windows": "win32", "linux": "linux", "darwin": "darwin"} {
+		if got := registryPlatform(os); got != key {
+			t.Errorf("%s maps to %s, expected %s", os, got, key)
+		}
+	}
+}

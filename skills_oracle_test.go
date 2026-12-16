@@ -74,7 +74,7 @@ func TestSkillProtocolParity(t *testing.T) {
 				}
 			}
 		}
-		for _, out := range []string{"", markOK, markAccepted, markRejected, markRejected + " type error in foo\r\nignored", markAccepted + markRejected + " wrong\ntype error"} {
+		for _, out := range []string{"", markOK, markAccepted, markRejected, markRejected + " type error in foo\r\nignored", markRejected + " wrong\ntype error"} {
 			pass, why := judgeCheck(mode, out)
 			if p, w := originalJudgeCheck(mode, out); p != pass || w != why {
 				t.Fatalf("%q %q: %v %q want %v %q", mode, out, pass, why, p, w)
@@ -170,5 +170,27 @@ func TestSkillMarkdownOracle(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+const (
+	markOK       = "BIFROST-SKILL-OK"
+	markAccepted = "BIFROST-SKILL-ACCEPTED"
+	markRejected = "BIFROST-SKILL-REJECTED"
+)
+
+func judgeCheck(mode, out string) (bool, string) {
+	why := skillResult(mode, runResult{Out: out})
+	return why == "", why
+}
+
+func TestSkillRequiresConsistentCompleteEvidence(t *testing.T) {
+	for _, r := range []runResult{{Out: "echo " + markOK}, {Out: markOK + "\n" + markAccepted}, {Out: markOK, Rc: 7}, {Out: markOK, Timeout: true}, {Out: markOK, Truncated: true}} {
+		if skillResult("accept", r) == "" {
+			t.Errorf("accepted %+v", r)
+		}
+	}
+	if skillResult("reject", runResult{Out: markAccepted + markRejected + " type error"}) == "" {
+		t.Fatal("accepted concatenated records")
 	}
 }

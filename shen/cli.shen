@@ -48,10 +48,47 @@
 (define bf.skill-check
   Rows Mode -> (bf.concat ["(do (tc +) " (bf.skill-check-body Rows Mode (n->string 34))]))
 
+(define bf.after-prefix
+  "" S -> [S]
+  _ "" -> []
+  P S -> (bf.after-prefix (tlstr P) (tlstr S)) where (= (pos P 0) (pos S 0))
+  _ _ -> [])
+
+(define bf.type-error
+  "" -> false
+  S -> true where (cons? (bf.after-prefix "type error" S))
+  S -> (bf.type-error (tlstr S)))
+
+(define bf.reject-record
+  [] Rest -> Rest
+  [Why] Rest -> [[rejected Why] | Rest])
+
+\\ A protocol record occupies a line. A port may echo the expression
+\\ containing the markers, or produce both a marker and a failing exit.
+(define bf.skill-records
+  [] -> []
+  ["BIFROST-SKILL-OK" | Rest] -> [ok | (bf.skill-records Rest)]
+  ["BIFROST-SKILL-ACCEPTED" | Rest] -> [accepted | (bf.skill-records Rest)]
+  ["BIFROST-SKILL-REJECTED" | Rest] -> [[rejected ""] | (bf.skill-records Rest)]
+  [Line | Rest] -> (bf.reject-record (bf.after-prefix "BIFROST-SKILL-REJECTED " Line)
+                                     (bf.skill-records Rest)))
+
 (define bf.skill-verdict
-  "reject" _ _ true true _ -> ""
-  "reject" _ _ true false Why -> (cn "failed, but not with a type error: " Why)
-  "reject" _ true _ _ _ -> "accepted, but the block is marked <!-- reject -->"
-  "reject" _ _ _ _ _ -> "an earlier block of the file did not load"
-  _ true _ _ _ _ -> ""
-  _ _ _ _ _ _ -> "did not load under (tc +)")
+  Mode [X X | Rest] -> (bf.skill-verdict Mode [X | Rest])
+  _ [_ _ | _] -> "ambiguous skill check result"
+  "reject" [[rejected Why]] -> "" where (bf.type-error Why)
+  "reject" [[rejected Why]] -> (cn "failed, but not with a type error: " Why)
+  "reject" [accepted] -> "accepted, but the block is marked <!-- reject -->"
+  "reject" _ -> "an earlier block of the file did not load"
+  _ [ok] -> ""
+  _ _ -> "did not load under (tc +)")
+
+(define bf.skill-result
+  _ _ Issue _ -> Issue where (not (= Issue ""))
+  Mode Lines _ Success -> (let Why (bf.skill-verdict Mode (bf.skill-records Lines))
+                               (if (and (= Why "") (not Success)) "host exited unsuccessfully" Why)))
+
+(define bf.skill-row
+  File Line Mode Untyped Why ->
+    (bf.concat [(if (= Why "") "PASS " "FAIL ") File ":" (str Line)
+                " (" (if Untyped "untyped" Mode) ")" (if (= Why "") "" (cn ": " Why))]))

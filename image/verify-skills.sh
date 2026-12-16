@@ -51,3 +51,9 @@ printf '#!/bin/sh\necho BIFROST-SKILL-OK\nexit 7\n' >broken
 chmod +x broken
 if BIFROST_SHEN_JIT="$PWD/broken" "$runner" skills check --dir raw --impl shen-jit fixture >bad 2>&1; then exit 1; fi
 grep 'host exited unsuccessfully' bad
+for fake in 'echo BIFROST-SKILL-OK' 'BIFROST-SKILL-OK
+BIFROST-SKILL-ACCEPTED'; do
+  printf '#!/bin/sh\ncat <<END\n%s\nEND\n' "$fake" >broken
+  if BIFROST_SHEN_JIT="$PWD/broken" "$runner" skills check --dir raw --impl shen-jit fixture >bad 2>&1; then exit 1; fi
+  grep -F 'FAIL fixture/references/nested.md:1' bad
+done

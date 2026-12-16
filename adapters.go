@@ -192,14 +192,7 @@ func (e *unsupportedKernelError) Error() string {
 
 // platformKey maps GOOS to the sys.platform keys used in os_overrides.
 func platformKey() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "win32"
-	case "darwin":
-		return "darwin"
-	default:
-		return "linux"
-	}
+	return registryPlatform(runtime.GOOS)
 }
 
 // resolveBin finds a port's launcher: $ENV override, then first existing
@@ -207,32 +200,26 @@ func platformKey() string {
 // `shen` on PATH is a final fallback for LuaRocks installs outside /usr/local.
 // On Windows, extensionless candidates also match shen.exe/.cmd/.bat.
 func (a *Adapters) resolveBin(name string, cfg Adapter) string {
-	if cfg.Env != "" {
-		if v := os.Getenv(cfg.Env); v != "" {
-			if hit := findExecutablePath(v); hit != "" {
-				abs, _ := filepath.Abs(hit)
-				return abs
+	plan := launcherPlan(name, os.Getenv(cfg.Env), cfg.DefaultPaths)
+	for len(plan) > 0 {
+		source, candidate := plan[0], plan[1]
+		plan = plan[2:]
+		if source == "probe" {
+			hit, err := exec.LookPath(candidate)
+			if err != nil {
+				continue
 			}
+			port := runInvocation([]string{hit, "-e", "(port)"}, 15*time.Second, false, "")
+			if port.Rc != 0 || port.Timeout || port.Truncated || normalize(port.Out, nil) != "shen-lua" || (cfg.Kernel != "" && !launcherKernelMatches(cfg, hit)) {
+				continue
+			}
+			candidate = hit
+		} else if source == "registry" && !filepath.IsAbs(candidate) {
+			candidate = filepath.Join(a.baseDir, candidate)
 		}
-	}
-	for _, p := range cfg.DefaultPaths {
-		cand := p
-		if !filepath.IsAbs(cand) {
-			cand = filepath.Join(a.baseDir, cand)
-		}
-		if hit := findExecutablePath(cand); hit != "" {
+		if hit := findExecutablePath(candidate); hit != "" {
 			abs, _ := filepath.Abs(hit)
 			return abs
-		}
-	}
-	if name == "shen-lua" {
-		if hit, err := exec.LookPath("shen"); err == nil {
-			port := runInvocation([]string{hit, "-e", "(port)"}, 15*time.Second, false, "")
-			if port.Rc == 0 && !port.Timeout && normalize(port.Out, nil) == "shen-lua" &&
-				(cfg.Kernel == "" || launcherKernelMatches(cfg, hit)) {
-				abs, _ := filepath.Abs(hit)
-				return abs
-			}
 		}
 	}
 	return ""
@@ -259,11 +246,7 @@ func (a *Adapters) discover(restrict map[string]bool) (map[string]Impl, map[stri
 		}
 		bin := a.resolveBin(name, cfg)
 		if bin == "" {
-			env := cfg.Env
-			if env == "" {
-				env = "?"
-			}
-			skipped[name] = fmt.Sprintf("launcher not found (set $%s or build it)", env)
+			skipped[name] = missingLauncher(cfg.Env)
 		} else {
 			available[name] = resolvedImpl(name, cfg, bin)
 		}
