@@ -137,3 +137,23 @@ ports matched with JIT 0.16 and Scheme 9aa804e. JSON whitespace and key
 ordering differ. The ten other-kernel rows remain visible for compatibility.
 The independent verdict fixture and the JSON participation count require
 72 cases with both ports. An all-skipped selection fails in the image.
+
+## Two saved applications, 2026-12-15 macOS arm64
+
+Yggdrasil 6d4f5f6 supports external stage-one hosts from its process-enabled
+image. The Bifrost image ran the 43.7 heavy comparison against that image.
+The driver observed two Scheme and two JIT calls. Substitution of a
+composed, faulty JIT user artifact failed the comparison with identical
+kernel and both manifests. The installed applications needed no Go
+process. This covers only two external hosts in the saved runner.
+
+The shared parser in aeac811 reduces the Go code in shake.go and handles
+generated expressions without evaluating them. The default, full and
+sliced controller tests passed, including malformed data and scope changes.
+The controller slice was 20,849 bytes against 337,753 bytes full. The
+separate joint test passed full and sliced exports using external JIT,
+Scheme, Wasm, the built-in worker and the bare saved image. It ran each in
+an independent VM and checked both Fibonacci values. See image/README.md
+for the standalone verification commands. Release binaries still depend
+on Go, and the alternate runner lacks installer, benchmark and broad
+adapter coverage.

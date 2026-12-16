@@ -1,6 +1,6 @@
 # Native Shen matrix runner
 
-This Go-free build targets the built-in, non-heavy 43.7 matrix and project suites on
+This Go-free build targets the built-in 43.7 matrix and project suites on
 Shen/JIT and the pyrex41 Shen/Scheme fork. Use the dynamic Shen/JIT
 0.16 release with its lib directory, a C compiler, the Scheme checkout
 pinned by adapters.json and shen-compose 0.4.0 for the fault check.
@@ -32,7 +32,7 @@ original cc1a376 runner on JIT 0.16 and Scheme 9aa804e. It includes the
 two heavy parity cases. The verifier requires the exact sequence, rejects
 a repeated host and a missing selector, and checks the wrong Fibonacci
 result produced by the fault layer. The full Go CLI remains the default
-for other hosts, custom adapters, heavy parity cases and other commands. The --json
+for other hosts and other commands. The --json
 option writes a compact JSON object before the matrix. Verification
 uses jq to check the per-port observations and participation counts.
 The default text report matches the original matrix in matrix.txt,
@@ -57,3 +57,23 @@ environment paths resolve from the caller, default_paths from the registry
 directory. Use trusted projects and registries since they select executable
 programs. Only templates beginning with {bin} are supported. Listing shows
 missing binaries and comparison requires both version probes to succeed.
+
+## Yggdrasil parity
+
+```sh
+export BIFROST_YGGDRASIL_DIR="$PWD/../yggdrasil"
+export BIFROST_YGGDRASIL_BIN=/absolute/path/to/yggdrasil
+/tmp/bifrost-app/bifrost --heavy --only yggdrasil-shake-parity
+image/verify-parity.sh
+```
+
+The image runs each host twice into fresh directories. It requires
+nonempty kernel, text and S-expression manifests, and every user file
+declared in the manifest. Same-host repeats must match exactly. Only
+cross-host user code may differ in bound names. The image and the default
+binary share the Shen parser and scope comparison. Missing coverage is
+fatal. The verification script builds both images from source, checks
+the host invocation log, and uses the fault layer to change only JIT's
+user KLambda. It verifies that both manifests and kernel remain identical
+before substituting the faulty code. The separate joint test executes
+artifacts in an independent runtime.

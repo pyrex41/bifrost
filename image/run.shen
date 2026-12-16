@@ -190,6 +190,8 @@
   C -> (element? "43.7" (bf.get C "kernels" ["43.7"])))
 
 (define bf.row
+  W Ports C -> (bf.parity W Ports C)
+    where (and (bf.compatible C) (= "yggdrasil-parity" (bf.get C "expect" "")))
   W Ports C -> (bf.image-case Ports W C) where (bf.compatible C)
   _ _ C -> (let Name (bf.get C "name" "") [[Name (bf.size Name) "PASS" ["SKIP" "SKIP"] "skipped: no matching kernels"] []]))
 
@@ -222,7 +224,6 @@
         (bf.image-report (if (= F json) matrix F) Ports Rows Table)))
 
 (define bf.image-run
-  _ _ _ F true -> (simple-error "heavy execution requires the parity runner") where (and (= "" (value *bf-name*)) (not (= F listing)))
   W Ports Only F Heavy ->
    (let Cases (bf.filter (/. C (and (or Heavy (not (bf.get C "heavy" false)))
                      (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-cases*))

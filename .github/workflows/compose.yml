@@ -66,7 +66,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           git init -q shaker
-          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git f6e5bd4111e49532b55b7e591b09353dc95cb5d8
+          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 6d4f5f643e5153e0f16fa66cc84c9fcb4cf9774f
           git -C shaker checkout --detach FETCH_HEAD
           (cd shaker && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
           (cd shaker && YGGDRASIL_HOST=$(command -v shen-jit) scripts/build-image.sh "$RUNNER_TEMP/ygg-image")
@@ -133,3 +133,11 @@ jobs:
           echo "BIFROST_SHEN_SCHEME=$src/_build/bin/shen-scheme" >>"$GITHUB_ENV"
       - name: Check all two-port verdicts, missing coverage and composed mutation
         run: image/verify.sh
+      - name: Exercise both Shen images and reject a scoped user-code mutation
+        run: |
+          set -euo pipefail
+          export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          git init -q "$BIFROST_YGGDRASIL_DIR"
+          git -C "$BIFROST_YGGDRASIL_DIR" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 6d4f5f643e5153e0f16fa66cc84c9fcb4cf9774f
+          git -C "$BIFROST_YGGDRASIL_DIR" checkout --detach FETCH_HEAD
+          image/verify-parity.sh
