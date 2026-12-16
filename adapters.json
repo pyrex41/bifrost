@@ -455,6 +455,12 @@
     "status": "production",
     "kernel": "43.7",
     "kernels": {
+      "43.9": {
+        "env": "BIFROST_SHEN_JIT_439",
+        "default_paths": ["../shen-jit-thorn/build/shen-jit"],
+        "build": {"cwd": "../shen-jit-thorn", "steps": [["make", "deps"], ["make", "thorn-image"]], "out": "build/shen-jit"},
+        "install": {"git": "https://github.com/pyrex41/shen-jit.git", "ref": "89245d7c142a5aafe8936a26a09f31a190b32760"}
+      },
       "43.4": {"install": {"ref": "246e4f9046ae6fdcfee6eb071827577c350ae7c5"}}
     },
     "install": {
@@ -469,6 +475,8 @@
   },
   "shen-wasm": {
     "env": "BIFROST_SHEN_WASM",
+    "local_launcher": "../node_modules/.bin/tsx",
+    "script_footer": "loaded",
     "default_paths": [
       "../shen-wasm/scripts/shen-wasm-cli.mjs"
     ],
@@ -481,16 +489,17 @@
     "build": {
       "cwd": "../shen-wasm",
       "steps": [
-        ["npm", "install", "--no-audit", "--no-fund"],
-        ["npm", "run", "bootstrap:shen"]
+        ["npm", "ci", "--legacy-peer-deps", "--no-audit", "--no-fund"],
+        ["node", "--stack-size=4000", "--import", "tsx", "scripts/bootstrap-shen.mjs"]
       ],
       "out": "scripts/shen-wasm-cli.mjs"
     },
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-wasm",
+      "ref": "d6674358e18cf449753077a001f3dc14ead46f4b",
       "needs": ["git", "node", "npm"]
     },
-    "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm install` + `npm run bootstrap:shen` (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
+    "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm ci --legacy-peer-deps` + the bootstrap script with a 4 MB stack (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
   }
 }

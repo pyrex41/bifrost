@@ -42,13 +42,13 @@ func findExecutablePath(path string) string {
 
 // findExecutableFor is the OS-parameterised core (tested on any OS).
 func findExecutableFor(path string, windows bool, exts []string) string {
-	if _, err := os.Stat(path); err == nil {
+	if fi, err := os.Stat(path); err == nil && fi.Mode().IsRegular() {
 		return path
 	}
 	if windows {
 		for _, ext := range exts {
 			cand := path + ext
-			if _, err := os.Stat(cand); err == nil {
+			if fi, err := os.Stat(cand); err == nil && fi.Mode().IsRegular() {
 				return cand
 			}
 		}
@@ -76,16 +76,26 @@ func wrapExecutableFor(argv []string, windows bool) []string {
 }
 
 func subTokens(tok string, subs map[string]string) string {
+	// Replace placeholders once. An expression may itself contain "{bin}".
+	var pairs []string
 	for k, v := range subs {
-		tok = strings.ReplaceAll(tok, k, v)
+		pairs = append(pairs, k, v)
 	}
-	return tok
+	return strings.NewReplacer(pairs...).Replace(tok)
 }
 
 // launcherArgv applies an adapter's optional command prefix (for example
 // ["node"] for a JavaScript launcher). Templates may include the prefix for
 // backwards compatibility; in that case it is not duplicated.
 func launcherArgv(cfg Adapter, argv []string) []string {
+	if len(argv) == 0 {
+		return nil
+	}
+	if len(cfg.Launcher) == 0 && cfg.LocalLauncher != "" {
+		if hit := findExecutablePath(filepath.Join(filepath.Dir(argv[0]), cfg.LocalLauncher)); hit != "" {
+			return append([]string{hit}, argv...)
+		}
+	}
 	if len(cfg.Launcher) == 0 {
 		return argv
 	}
@@ -104,6 +114,18 @@ func launcherArgv(cfg Adapter, argv []string) []string {
 	out := make([]string, 0, len(cfg.Launcher)+len(argv))
 	out = append(out, cfg.Launcher...)
 	return append(out, argv...)
+}
+
+// Strip at most one configured load acknowledgement, only on success.
+func (cfg Adapter) programOutput(mode string, r runResult) string {
+	if mode != "script" || cfg.ScriptFooter == "" || r.Rc != 0 || r.Timeout {
+		return r.Out
+	}
+	s := strings.TrimRight(r.Out, "\r\n")
+	if s == cfg.ScriptFooter {
+		return ""
+	}
+	return strings.TrimSuffix(s, "\n"+cfg.ScriptFooter)
 }
 
 // normalize strips launcher chatter so behaviour is compared, not chrome. A
@@ -246,6 +268,9 @@ type runResult struct {
 // stdinEOF feeds an immediately-closed stdin (the EOF probe); otherwise stdin
 // is the null device.
 func runInvocation(argv []string, timeout time.Duration, stdinEOF bool, cwd string) runResult {
+	if len(argv) == 0 || argv[0] == "" {
+		return runResult{Rc: 2, Out: "bifrost: missing invocation template"}
+	}
 	argv = wrapExecutable(argv)
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()

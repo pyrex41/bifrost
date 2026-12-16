@@ -208,7 +208,11 @@ func runCaseOnImpl(im Impl, c aCase, s suite, programsDir string, heavyTimeout t
 		return &implResult{Raw: r.Out, Norm: normalize(r.Out, s.ExtraPrefixes), Ok: !r.Timeout, Timeout: r.Timeout, Rc: r.Rc}
 	default: // eval / script
 		r := runInvocation(buildArgv(im, c, programsDir), to, false, cwd)
-		return resultFromInvocation(r, s.ExtraPrefixes)
+		raw := r.Out
+		r.Out = im.Cfg.programOutput(c.Mode, r)
+		result := resultFromInvocation(r, s.ExtraPrefixes)
+		result.Raw = raw
+		return result
 	}
 }
 
