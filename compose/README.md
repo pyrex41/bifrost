@@ -46,3 +46,19 @@ CI corrupts this temporary output to exercise drift detection. The image
 tests run both profiles through the same benchmark, deployment, tools,
 front-door, skills and project suite checks, then compare complete matrix
 reports, including the first JSON line.
+
+## Kernel fault
+
+The kernel-fault layer targets the equality rule in the upstream
+`occurrences` function. It deliberately returns two for each matching
+item. The stock program counts two matches and the mutated program counts
+four. The rule lives only in a scratch copy of the kernel.
+
+Set `BIFROST_KERNEL_COMPILER` to Shen/Scheme 0.51 when running
+`image/verify-parity.sh` to include this test. CI pins the compiler
+separately from the two ports that export the probe. The test rebuilds
+the altered source twice, compares the output and source receipts, then
+checks that only sys.kl differs among the sixteen launcher inputs.
+Both launchers must accept the stock pair and reject the mixed pair.
+A fresh VM then executes each export, checking different results with
+identical user code. See `image/verify-kernel.sh` for the full procedure.

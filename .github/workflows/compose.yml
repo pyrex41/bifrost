@@ -159,5 +159,10 @@ jobs:
           export BIFROST_SHEN_WASM="$wasm/scripts/shen-wasm-cli.mjs"
           export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
           go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
+          curl -fsSL --max-time 90 --retry 2 https://github.com/tizoc/shen-scheme/releases/download/v0.51/shen-scheme-v0.51-linux-x64-bin.tar.gz -o "$RUNNER_TEMP/kernel-compiler.tgz"
+          echo "0edcdbd6ab05f06ba2a7d27b6353503933a7e5a8b34b920d9764b641bcd48c65  $RUNNER_TEMP/kernel-compiler.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/kernel-compiler"
+          tar -xzf "$RUNNER_TEMP/kernel-compiler.tgz" --strip-components=1 -C "$RUNNER_TEMP/kernel-compiler"
+          export BIFROST_KERNEL_COMPILER="$RUNNER_TEMP/kernel-compiler/bin/shen-scheme"
           image/verify-parity.sh
           sh image/verify-builder.sh

@@ -330,3 +330,35 @@ The two adapter libraries total 88,200 bytes on this machine. The closed
 executable and these libraries fit in 993,072 bytes before adding fixtures,
 licenses and the shell entry point. This measurement applies to the POSIX
 bundle. It excludes the Shen hosts selected for comparison.
+
+## Cross-port qualification on 2026-12-16
+
+The default launcher from 13e340b and the byte-identical closed POSIX
+build from the composed reader trial ran 70 selected cases with
+`--qualify` on all thirteen 43.7 ports above. Both reported 67 passing
+cases, three documented divergences and no failures. Across 910 cells,
+all verdicts matched. The Rust EOF banner went to stderr and appeared
+only in the default launcher's combined capture. The Wasm EOF banner
+included different startup times. The normalized text in all other cells
+matched.
+
+The selection came from image/expected.txt with two explicit exclusions.
+The namespace test skips eight ports. The float agreement case still
+fails for Shen/C. The full exploratory reports from the earlier open
+image and closed build matched byte for byte on this machine, including
+the failure. These commands report the two populations separately.
+
+```sh
+ports=shen-cl,shen-go,shen-erl,shen-rust,shen-lua,ShenScript,shen-scheme,shen-julia,shen-swift,shen-truffle,shen-c,shen-jit,shen-wasm
+common=$(awk '$2!="float-add-imprecise" && $2!="namespace-externals-expression"{print $2}' image/expected.txt | paste -sd, -)
+SHEN_KERNEL=43.7 bifrost --qualify --impls "$ports" --only "$common" --json
+SHEN_KERNEL=43.7 bifrost --impls "$ports" --json
+```
+
+The source-level kernel fault changes only sys.kl among sixteen runtime
+modules. Two rebuilt trees matched. Both Bifrost launchers accepted the
+unmodified pair and rejected the mixed pair. Fresh Shen/Go and Shen/Swift
+runs of the emitted kernel with identical program code printed count=2
+for the baseline and count=4 for the injected error. The Swift kernel
+fault replay was a separate local experiment. CI uses Shen/Go for that
+probe and Swift for the independent full and sliced application replay.

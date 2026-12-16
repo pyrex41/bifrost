@@ -18,6 +18,10 @@ func main() {
 		return v
 	}
 	names := []string{"kernel.kl", "fib.kl"}
+	probe := len(os.Args) == 3 && os.Args[2] == "kernel-probe"
+	if probe {
+		names[1] = "probe.kl"
+	}
 	controller := len(os.Args) == 3 && os.Args[2] == "controller"
 	if controller {
 		names = []string{"kernel.kl", "cli.kl", "install.kl", "report.kl", "normalize.kl", "judge.kl", "scope.kl", "matrix.kl", "markdown.kl"}
@@ -37,6 +41,9 @@ func main() {
 		if name == "kernel.kl" {
 			checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol("shen.initialise"))))
 		}
+	}
+	if probe {
+		return
 	}
 	if controller {
 		probes, err := kl.ReadForms(bytes.NewBufferString(`

@@ -1,0 +1,1 @@
+{"name":"kernel-fault","cases":[{"name":"kernel-fault","mode":"eval","expect":"yggdrasil-parity","shake_files":"[\"probe.shen\"]"}]}

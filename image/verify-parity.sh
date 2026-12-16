@@ -51,6 +51,9 @@ set -- "$work/controller/bifrost" --heavy --only yggdrasil-shake-parity
 # Independently built launchers must reject changes confined to either file.
 go build -o "$work/default" .
 sh image/verify-qualification.sh "$work/default" "$work/controller/bifrost"
+if [ -n "${BIFROST_KERNEL_COMPILER:-}" ]; then
+  image/verify-kernel.sh "$work/default" "$work/controller/bifrost" "$work/shaker"
+fi
 for cli in "$work/default" "$work/controller/bifrost"; do
   for mutation in clean report yes; do
     : >"$LOG"
