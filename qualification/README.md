@@ -68,7 +68,10 @@ Set BIFROST_EXTRA_HOSTS to a space-separated list of additional environment
 variable names, such as BIFROST_SHEN_CL. Each must hold an absolute path
 to a distinct executable. Missing paths and unsuccessful exports fail the test.
 For Julia, set BIFROST_EXTRA_HOSTS=BIFROST_SHEN_JULIA and run each
-test separately to keep the per-test deadline independent.
+test separately to keep the per-test deadline independent. Set
+`-timeout 70m` for TestShakerBootstrap with Julia. The test gives the
+Julia worker 30 minutes for each self-export. The POSIX launcher uses
+YGGDRASIL_LONG_HOST=self for a slightly shorter child deadline.
 
 TestMemoryBootstrap compares the in-memory compiler in the pinned saved
 image with the original external bootstrap on JIT. Each build starts in
@@ -84,3 +87,16 @@ scripts/build-reference.sh overlay. Each source starts with a sentinel
 in its sibling .kl file. The test requires the original compiler to
 replace the sentinel and the composed compiler to preserve it. This
 also detects an accidentally shared compiler in the two comparisons.
+
+### Independent stage-2 replay
+
+Run `qualification/replay-swift.sh` with absolute paths in
+`BIFROST_SHEN_SWIFT` (release build of pyrex41/shen-swift at
+216346c9ae08e6bd3678dbeb3a6ba8db33e72c1c), `BIFROST_YGGDRASIL_DIR`
+(the pinned checkout) and `BIFROST_YGGDRASIL_IMAGE` (its bare image).
+The image generates both full and sliced KLambda. Swift boots each emitted
+kernel, executes seven controller assertions and uses the exported shaker
+to compile Fibonacci. It then boots each resulting Fibonacci kernel and
+executes its program. The test compares stdout and both downstream trees.
+The test appends only KLambda entry calls and assertions to user code.
+It does not need Go or a preloaded Shen/Go kernel.

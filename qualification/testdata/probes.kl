@@ -1,0 +1,8 @@
+(if (= bench (bf.route (cons "bench" ()))) true (simple-error "route"))
+(if (= insufficient (bf.parity-policy ())) true (simple-error "empty"))
+(if (= agree (bf.parity-policy (cons "same" (cons "same" ())))) true (simple-error "same"))
+(if (= artifacts (bf.parity-policy (cons "same" (cons "different" ())))) true (simple-error "different"))
+(if (= 5 (bf.report.median (cons 8 (cons 2 (cons 5 ()))))) true (simple-error "median"))
+(if (= "FAIL" (hd (bf.judge "output" "ok" false (cons (cons "bad" (cons false ())) ())))) true (simple-error "reject"))
+(if (= "PASS" (hd (bf.judge "output" "ok" false (cons (cons "ok" (cons false ())) ())))) true (simple-error "accept"))
+(write-byte 75 (value *stoutput*))

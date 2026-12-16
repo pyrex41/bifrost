@@ -2,14 +2,14 @@ name: Shen composition
 
 on:
   push:
-    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "qualification/replay-swift.sh", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
   pull_request:
-    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "qualification/replay-swift.sh", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
 
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -89,6 +89,19 @@ jobs:
           grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-wasm --only recursion-fib-file,string-concat,source-form-before-macros > transport.txt
           test "$(grep -Ec '^(recursion-fib-file|string-concat|source-form-before-macros) +PASS +PASS +PASS$' transport.txt)" = 3
+      - name: Independently execute both emitted kernels and applications in Swift
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          port="$RUNNER_TEMP/swift-port"
+          git init -q "$port"
+          git -C "$port" fetch --depth 1 https://github.com/pyrex41/shen-swift.git 216346c9ae08e6bd3678dbeb3a6ba8db33e72c1c
+          git -C "$port" checkout --detach FETCH_HEAD
+          swift build --package-path "$port" -c release --product shen-swift
+          export BIFROST_SHEN_SWIFT="$(swift build --package-path "$port" -c release --show-bin-path)/shen-swift"
+          export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
+          qualification/replay-swift.sh
 
   native-image:
     runs-on: ubuntu-24.04

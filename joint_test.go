@@ -80,14 +80,23 @@ func jointPath(t *testing.T, key string) string {
 
 func jointRun(t *testing.T, dir, bin string, args ...string) string {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 610*time.Second)
+	limit := 610 * time.Second
+	longHost := ""
+	for i, arg := range args {
+		if arg == "--host" && i+1 < len(args) && args[i+1] == os.Getenv("BIFROST_SHEN_JULIA") {
+			longHost = "1"
+			if args[0] == "shake" && args[1] == "generated/yggdrasil.shen" {
+				limit = 30 * time.Minute
+				longHost = "self"
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
-	for i, arg := range args {
-		if arg == "--host" && i+1 < len(args) && args[i+1] == os.Getenv("BIFROST_SHEN_JULIA") {
-			cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
-		}
+	if longHost != "" {
+		cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST="+longHost)
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
