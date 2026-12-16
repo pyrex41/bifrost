@@ -315,58 +315,43 @@ func sortedKeys2(m map[string][]string) []string {
 
 // runHushDivergence drives the -q/*hush* file-write behaviour per impl.
 func runHushDivergence(c aCase, available map[string]Impl) caseResult {
-	isDiv := c.KnownDivergence != ""
-	table := c.Table
 	results := map[string]*implResult{}
-	tmpdir, _ := os.MkdirTemp("", "bifrost_hush_")
-	for name, im := range available {
-		outfile := filepath.Join(tmpdir, name+".out")
-		os.Remove(outfile)
-		prog := filepath.Join(tmpdir, name+"_write.shen")
-		os.WriteFile(prog, []byte(fmt.Sprintf(`(let S (open "%s" out) (do (pr "hello" S) (close S)))`+"\n", outfile)), 0o644)
-		argv := buildHushArgv(name, im, prog)
-		runInvocation(argv, timeoutDefault, false, "")
-		size := int64(0)
-		if fi, err := os.Stat(outfile); err == nil {
-			size = fi.Size()
+	tmpdir, err := os.MkdirTemp("", "bifrost_hush_")
+	if err != nil {
+		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: err.Error()}
+	}
+	defer os.RemoveAll(tmpdir)
+	buckets := map[string][]string{}
+	for i, name := range sortedImpls(available) {
+		im := available[name]
+		outfile := filepath.Join(tmpdir, fmt.Sprintf("%d.out", i))
+		prog := filepath.Join(tmpdir, fmt.Sprintf("%d_write.shen", i))
+		source := fmt.Sprintf(`(let S (open %s out) (do (pr "hello" S) (close S)))`+"\n", shenLiteral(filepath.ToSlash(outfile)))
+		if err := os.WriteFile(prog, []byte(source), 0o644); err != nil {
+			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: err.Error()}
+		}
+		r := runInvocation(buildHushArgv(name, im, prog), timeoutDefault, false, "")
+		fi, err := os.Stat(outfile)
+		if err != nil || !fi.Mode().IsRegular() || r.Timeout || r.Rc != 0 {
+			results[name] = &implResult{Raw: r.Out, Status: "FAIL", Rc: r.Rc, Timeout: r.Timeout}
+			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: fmt.Sprintf("%s hush probe failed (exit %d, timeout %t, file error %v)", name, r.Rc, r.Timeout, err)}
 		}
 		observed := "empty"
-		if size > 0 {
+		if fi.Size() > 0 {
 			observed = "written"
 		}
-		results[name] = &implResult{Raw: fmt.Sprintf("%d bytes (%s)", size, observed), Norm: observed}
+		results[name] = &implResult{Raw: fmt.Sprintf("%d bytes (%s)", fi.Size(), observed), Norm: observed}
+		buckets[observed] = append(buckets[observed], name)
 	}
-	buckets := map[string][]string{}
-	for n, r := range results {
-		buckets[r.Norm] = append(buckets[r.Norm], n)
+	c.Expect = "hush"
+	res := judgeCase(c, results)
+	res.Detail = bucketJoin(buckets)
+	if c.KnownDivergence != "" {
+		res.Detail = "KNOWN DIVERGENCE [" + c.KnownDivergence + "]: " + res.Detail
+	} else if res.Verdict == "FAIL" {
+		res.Detail = "disagreement under -q/*hush* file write: " + res.Detail
 	}
-	if isDiv {
-		verdict := "DIVERGE"
-		for name, r := range results {
-			exp, has := table[name]
-			// Every port is pinned: one with no row has not said what it does.
-			match := has && r.Norm == exp
-			if match {
-				r.Status = "DIVERGE"
-			} else {
-				r.Status = "FAIL"
-				verdict = "FAIL"
-			}
-		}
-		return caseResult{PerImpl: results, Verdict: verdict, Detail: "KNOWN DIVERGENCE [" + c.KnownDivergence + "]: " + bucketJoin(buckets)}
-	}
-	agree := len(buckets) <= 1
-	status := "FAIL"
-	verdict := "FAIL"
-	if agree {
-		status, verdict = "PASS", "PASS"
-	}
-	setAll(results, status)
-	detail := bucketJoin(buckets)
-	if !agree {
-		detail = "disagreement under -q/*hush* file write: " + detail
-	}
-	return caseResult{PerImpl: results, Verdict: verdict, Detail: detail}
+	return res
 }
 
 func buildHushArgv(name string, im Impl, prog string) []string {

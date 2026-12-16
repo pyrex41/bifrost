@@ -96,7 +96,11 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 		prog = filepath.Join(programsDir, prog)
 	}
 	prog, _ = filepath.Abs(prog)
-	tmp, _ := os.MkdirTemp("", "bifrost_goshake_")
+	tmp, err := os.MkdirTemp("", "bifrost_goshake_")
+	if err != nil {
+		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: err.Error()}
+	}
+	defer os.RemoveAll(tmp)
 
 	var targets []string
 	for t := range targetToImpl {

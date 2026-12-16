@@ -11,6 +11,8 @@
   [_ | Rest] -> (bf.any-timeout Rest))
 
 (define bf.policy
+  "hush" true _ -> pinned
+  "hush" false Rows -> (bf.policy "agreement" false Rows)
   "agreement" _ Rows -> timeout where (bf.any-timeout Rows)
   "agreement" Known [[X | _] | Rest] ->
     (if (bf.same X Rest) agree (if Known pinned mismatch))

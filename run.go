@@ -275,11 +275,7 @@ func buildArgv(impl Impl, c aCase, programsDir string) []string {
 		abs, _ := filepath.Abs(prog)
 		subs["{file}"] = abs
 		if len(impl.Cfg.MatrixScript) > 0 {
-			parts := strings.Split(abs, "\"")
-			subs["{literal}"] = "\"" + strings.Join(parts, "\" (n->string 34) \"") + "\""
-			if len(parts) > 1 {
-				subs["{literal}"] = "(@s " + subs["{literal}"] + ")"
-			}
+			subs["{literal}"] = shenLiteral(abs)
 		}
 		tmpl = impl.Cfg.Script
 	case "version":
@@ -301,4 +297,12 @@ func buildArgv(impl Impl, c aCase, programsDir string) []string {
 		out[i] = subTokens(t, subs)
 	}
 	return launcherArgv(impl.Cfg, out)
+}
+
+func shenLiteral(text string) string {
+	parts := strings.Split(text, "\"")
+	if len(parts) == 1 {
+		return "\"" + text + "\""
+	}
+	return "(@s \"" + strings.Join(parts, "\" (n->string 34) \"") + "\")"
 }

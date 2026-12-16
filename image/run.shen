@@ -85,7 +85,7 @@
          [Norm false (hd (tl Pair)) true (not (= Want Norm))]))
 
 (define bf.result
-  "special-hush" Rows _ -> (if (element? true (map (fn bf.last) Rows)) "FAIL" "DIVERGE")
+  "special-hush" Rows C -> (hd (bf.judge "hush" "" (not (= "" (bf.get C "known_divergence" ""))) Rows))
   _ Rows C -> (hd (bf.judge (bf.get C "expect" "") (bf.get C "golden" "")
                      (not (= "" (bf.get C "known_divergence" ""))) Rows)))
 

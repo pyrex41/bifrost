@@ -104,3 +104,24 @@ the reference took 8.8 and 13.7 ms median for `-list`, versus 5.8 and
 iterations and the second 20. These figures include launch overhead
 and varied substantially with host load. There is no demonstrated
 startup gain over the earlier release that used both implementations.
+
+## Go-free two-port run on arm64 macOS
+
+See [the native image](../image/README.md) for the build and scope.
+On 2026-12-15 I rotated three commands through three starting positions
+on the same machine. Each run launched JIT 0.16 and Scheme 9aa804e and
+had to match all 72 ordered verdicts from the original implementation,
+including the two known divergences. Times include child launches and
+the wrapper. Each command started in a fresh process on a warm system.
+
+| Bifrost revision and build | Seconds per run | Median seconds |
+|---|---|---:|
+| cc1a376 original |5.731, 6.500, 6.802|6.500|
+| 4b387a2 Go launcher with Shen policy |6.141, 6.848, 6.783|6.783|
+| c3e3bf3 Shen/JIT image |7.423, 6.700, 6.834|6.834|
+
+The image executable was 3,992,480 bytes plus a 53,360-byte upstream
+process adapter, fixtures and a shell launcher. The image performs two
+extra identity checks and reports only executed cases. The small sample
+does not isolate process overhead or establish a throughput difference.
+This run predates the shared hush verdict and cleanup fix.

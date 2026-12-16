@@ -23,7 +23,7 @@ func judgeCase(c aCase, results map[string]*implResult) caseResult {
 		names = append(names, n)
 		norms[n] = r.Norm
 		want, pinned := c.Table[n]
-		changed := known && pinned && want != r.Norm
+		changed := known && ((pinned && want != r.Norm) || (!pinned && c.Expect == "hush"))
 		if changed {
 			moved = append(moved, n)
 		}
