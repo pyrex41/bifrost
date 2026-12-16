@@ -134,6 +134,20 @@ jobs:
           if ($LASTEXITCODE -or !(Select-String -Path skills -Pattern 'shen-review')) { throw 'skills missing' }
           & $bin eval 2>bad
           if ($LASTEXITCODE -ne 2) { throw 'usage status lost' }
+          foreach ($entry in $bin,"$root/bifrost.ps1") {
+            $env:APPDATA = Join-Path $PWD 'roaming 月'
+            $env:USERPROFILE = Join-Path $PWD 'profile café'
+            $env:XDG_CONFIG_HOME = Join-Path $PWD 'wrong'
+            & $entry use shen-jit
+            if ($LASTEXITCODE -or (Get-Content "$env:APPDATA/bifrost/impl") -cne 'shen-jit') { throw 'roaming pin' }
+            Remove-Item "$env:APPDATA/bifrost/impl"
+            Remove-Item Env:APPDATA
+            & $entry use shen-go
+            $fallback = "$env:USERPROFILE/AppData/Roaming/bifrost/impl"
+            if ($LASTEXITCODE -or (Get-Content $fallback) -cne 'shen-go') { throw 'fallback pin' }
+            Remove-Item $fallback
+            if (Test-Path "$PWD/wrong") { throw 'XDG must not override Windows profile' }
+          }
           if (Get-ChildItem -Force $temp) { throw 'standalone temporary files remain' }
           exit 0
       - name: Check native LuaRocks fallback and win32 overrides

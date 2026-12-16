@@ -23,18 +23,9 @@ func userConfigDir() string {
 
 // userConfigDirFor is the parameterised core (tested on any OS).
 func userConfigDirFor(goos string, getenv func(string) string, home string) string {
-	if goos == "windows" {
-		base := getenv("APPDATA")
-		if base == "" {
-			base = filepath.Join(home, "AppData", "Roaming")
-		}
-		return filepath.Join(base, "bifrost")
-	}
-	base := getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		base = filepath.Join(home, ".config")
-	}
-	return filepath.Join(base, "bifrost")
+	paths := shenStrings([]string{getenv("APPDATA"), getenv("XDG_CONFIG_HOME"), home})
+	parts := stringList(shenCall("bf.config-parts", kl.MakeString(goos), paths))
+	return filepath.Join(parts...)
 }
 
 func globalPinPath() string { return filepath.Join(userConfigDir(), "impl") }

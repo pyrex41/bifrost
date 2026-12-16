@@ -148,3 +148,6 @@
     (let Override (bf.get Choices Want [object])
          Base (bf.merge-config Config [object ["kernel" Want]])
          (bf.merge-config Base Override)))
+
+(define bf.config-environment
+  -> ["" (bf.environment "XDG_CONFIG_HOME" "") (bf.environment "HOME" "")])

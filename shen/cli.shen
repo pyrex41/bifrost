@@ -92,3 +92,10 @@
   File Line Mode Untyped Why ->
     (bf.concat [(if (= Why "") "PASS " "FAIL ") File ":" (str Line)
                 " (" (if Untyped "untyped" Mode) ")" (if (= Why "") "" (cn ": " Why))]))
+
+\\ Select path components here. Each host joins them with native separators.
+(define bf.config-parts
+  "windows" ["" _ Home] -> [Home "AppData" "Roaming" "bifrost"]
+  "windows" [AppData _ _] -> [AppData "bifrost"]
+  _ [_ "" Home] -> [Home ".config" "bifrost"]
+  _ [_ Xdg _] -> [Xdg "bifrost"])

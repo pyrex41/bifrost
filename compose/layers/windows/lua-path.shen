@@ -1,10 +1,16 @@
 (target "suite.shen")
 
-\\ Read the wide environment through the entry script before changing roots.
+\\ Read the wide environment from either entry point before changing roots.
 (replace-expressions bf.configure
   (match (set *bf-caller* Caller))
-  (with (do (set *bf-windows-path* (read-file-as-string (fs.join Work "path.txt")))
-            (set *bf-caller* Caller))))
+  (with (let Env (json.parse (read-file-as-string (fs.join Work "environment.json")) [])
+             (do (set *bf-windows-path* (hd Env))
+                 (set *bf-windows-config* (tl Env))
+                 (set *bf-caller* Caller)))))
+
+(override bf.config-environment)
+(define bf.config-environment
+  -> (let Vars (value *bf-windows-config*) [(hd Vars) "" (hd (tl Vars))]))
 
 \\ Only inspect absolute Windows PATH entries. Ignore relative and empty
 \\ entries so a caller's directory cannot supply an implicit launcher.

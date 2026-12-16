@@ -25,9 +25,14 @@
 (define bf.project
   -> (fs.join (value *bf-caller*) ".bifrost-impl"))
 
+(define bf.config-path
+  Base [] -> (fs.join Base "impl")
+  Base [Name | Tail] -> (bf.config-path (fs.join Base Name) Tail))
+
 (define bf.global
-  -> (let Root (bf.environment "XDG_CONFIG_HOME" (fs.join (bf.environment "HOME" "/") ".config"))
-          (fs.join (bf.resolve (value *bf-caller*) Root "") "bifrost/impl")))
+  -> (let Parts (bf.config-parts (value *bf-platform*) (bf.config-environment))
+          Root (bf.resolve (value *bf-caller*) (hd Parts) (value *bf-caller*))
+          (bf.config-path Root (tl Parts))))
 
 (define bf.pin
   Name Path ->

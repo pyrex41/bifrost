@@ -26,6 +26,7 @@ fn=bf.skill-records 1
 fn=bf.skill-verdict 2
 fn=bf.skill-result 4
 fn=bf.skill-row 5
+fn=bf.config-parts 2
 fn=bf.select-kernel 3
 fn=bf.active-impl 4
 fn=bf.backend 4
