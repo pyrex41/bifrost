@@ -35,3 +35,5 @@ release:
   extra_files:
     - glob: .release-posix/bifrost-posix-*.tar.gz
     - glob: .release-posix/posix-checksums.txt
+    - glob: .release-windows/bifrost-shen-windows-x86_64.zip
+    - glob: .release-windows/windows-checksums.txt

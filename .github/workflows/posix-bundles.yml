@@ -50,8 +50,11 @@ jobs:
           go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
           cd "$RUNNER_TEMP"
           tar -xzf bundle/*.tar.gz
-          ./bifrost-posix-*/bifrost --qualify --impls shen-jit,shen-go --only int-mul >matrix
+          ./bifrost-posix-*/bifrost --qualify --impls shen-jit,shen-go --only int-mul,recursion-fib-file,bigint-2pow53-plus-1 >matrix
           grep -E '^int-mul +PASS +PASS +PASS$' matrix
+          grep -E '^recursion-fib-file +PASS +PASS +PASS$' matrix
+          grep -E '^bigint-2pow53-plus-1 +DVRG +DVRG +DIVERGE$' matrix
+          if ./bifrost-posix-*/bifrost --qualify --impls shen-jit --only int-mul; then exit 1; fi
       - name: Independently execute both emitted kernels and applications in Swift
         if: matrix.target == 'macos-arm64'
         timeout-minutes: 10

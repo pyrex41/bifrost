@@ -30,8 +30,10 @@ case "$(uname -s)" in
 esac
 printf '(set *bf-platform* "%s")\n' "$platform" >>"$work/data.shen"
 jitdir=$(dirname "$jit")
+flags=-O2
+if [ "${OS:-}" = Windows_NT ]; then flags="$flags -Wl,--no-insert-timestamp"; fi
 for lib in fs process; do
-  (cd "$dest" && CFLAGS=-O2 sh "$jitdir/lib/build-$lib.sh" "shen-$lib.so")
+  (cd "$dest" && CFLAGS="$flags" sh "$jitdir/lib/build-$lib.sh" "shen-$lib.so")
 done
 # FFI procedures are opaque to the closed builder. Keep the adapter
 # declarations from the same pinned distribution that supplies the C code.
