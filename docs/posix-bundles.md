@@ -21,13 +21,12 @@ checksum confirms file integrity when obtained from a trusted build.
 Packaging needs Python 3 and shasum. Running the image needs neither.
 The archive offers two ways to run the same Shen application.
 
-* Copy `bifrost-single` alone, optionally renaming it to `bifrost`. A closed
-  Shen/JIT launcher restores the image, adapters and resources to a fresh
-  private directory for each call. It passes the original arguments,
-  working directory and standard streams to the image. It removes the
-  private tree after normal completion or a reported application error.
-* Keep the directory together and use `./bifrost` to avoid unpacking the
-  image on each launch.
+* Copy `bifrost-single` alone, optionally renaming it to `bifrost`. The
+  native executable enters the Shen application directly, restoring its
+  adapters and data in a fresh private directory. It removes the private
+  tree after normal completion or a reported application error.
+* Keep the directory together and use `./bifrost` to reuse the installed
+  resources without extracting them on every call.
 
 The single-file path needs an absolute, writable, executable TMPDIR
 (default /tmp) with enough free space for the application and its working
@@ -35,9 +34,11 @@ files. An abrupt termination or machine failure can leave a private
 `shen-app-*` directory. The CLI and external tool requirements match the
 directory image. Preserve the accompanying licenses when redistributing.
 The packaging tool accepts only trusted build trees. It loads their native
-adapters and captures every ordinary file, with a 32 MiB limit per file.
-The composition layer in `compose/layers/pack` selects executable files and
-supplies the application's native entry arguments.
+adapters and captures ordinary data files up to 32 MiB each. The
+composition layer in `compose/layers/pack` excludes the separate application
+binary and directory launcher. It supplies the application entry point.
+A nested `env` command that calls Bifrost reuses the same executable.
+Self-invocation uses proc_pidpath on macOS and /proc/self/exe on Linux.
 
 The builder invokes the pinned host through a relative directory link in
 its private workspace. This keeps the installation path out of the saved

@@ -2,6 +2,12 @@
 set -eu
 unset SHEN_JIT_PATH SHEN_JIT_IMAGE
 dest=${1:?new image directory}
+packer=
+case ${3:-} in
+  --pack) packer=${4:?path to the pinned packer} ;;
+  "") ;;
+  *) echo "expected --pack DIRECTORY" >&2; exit 2 ;;
+esac
 case ${2:---closed} in
   --open) set -- --open ;;
   --closed) set -- --closed ;;
@@ -66,3 +72,7 @@ fi
 cp -R skills programs benchmarks/sum-mid.sjk LICENSE "$dest/"
 mkdir "$dest/jit-licenses"
 cp "$(dirname "$jit")"/LICENSE*.txt "$dest/jit-licenses/"
+if [ -n "$packer" ]; then
+  cp -R "$packer/tests" "$dest/"
+  sh "$packer/scripts/pack-image.sh" "$dest" compose/layers/pack "$work" bifrost.shenmod "$dest/bifrost-single" "$@"
+fi

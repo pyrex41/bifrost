@@ -16,7 +16,7 @@
   _ [Verb | _] _ -> (bf.usage (cn "unsupported image command " Verb)))
 
 (define bf.usage
-  Text -> (do (pr (bf.concat ["bifrost " Text (n->string 10)]) (sterror)) (shen-jit.exit 2)))
+  Text -> (do (pr (bf.concat ["bifrost " Text (n->string 10)]) (sterror)) (bf.stop 2)))
 
 (define bf.unwrap
   (:result.ok Value) -> Value
@@ -93,8 +93,8 @@
 
 (define bf.exit
   (:process.exited 0) -> done
-  (:process.exited Code) -> (shen-jit.exit Code)
-  _ -> (shen-jit.exit 1))
+  (:process.exited Code) -> (bf.stop Code)
+  _ -> (bf.stop 1))
 
 (define bf.wait
   Child [] -> (bf.wait Child (bf.unwrap (process.wait Child 1000)))
@@ -153,3 +153,6 @@
 
 (define bf.adapter-names
   -> (bf.filter (/. K (not (= (pos K 0) "_"))) (map (fn hd) (tl (value *bf-adapters*)))))
+
+(define bf.stop
+  Code -> (shen-jit.exit Code))

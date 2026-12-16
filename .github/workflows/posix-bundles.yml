@@ -64,6 +64,8 @@ jobs:
           mkdir pair
           cp bifrost-posix-*/bifrost-single pair/bifrost
           cp yggdrasil-posix-*/yggdrasil-single pair/yggdrasil
+          mkdir tool-check
+          sh "$GITHUB_WORKSPACE/image/verify-tools.sh" "$(pwd -P)/pair/bifrost" "$(pwd -P)/tool-check"
           cd pair
           ./bifrost --qualify --impls shen-jit,shen-go --only int-mul,recursion-fib-file,bigint-2pow53-plus-1 >single
           cmp ../matrix single

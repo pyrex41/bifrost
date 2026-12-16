@@ -101,7 +101,7 @@
          Note (pr (make-string "# checking ~A blocks on ~A (~A)~%" (length Programs) Name (bf.source (hd (tl Choice)))) (sterror))
          Failures (bf.check-all Work Bin Config Verbose Programs 0)
          Report (output "~A blocks, ~A failed (~A)~%" (length Programs) Failures Name)
-         (if (= Failures 0) done (shen-jit.exit 1))))
+         (if (= Failures 0) done (bf.stop 1))))
 
 (define bf.save-blocks
   _ [] _ -> []
@@ -156,7 +156,7 @@
     (let Names (bf.selected "skills" A)
          Targets (bf.skill-plan T (not (= P "")) D)
          Results (bf.install-targets Targets P Names F Dry)
-         (if (element? false Results) (shen-jit.exit 1) done)))
+         (if (element? false Results) (bf.stop 1) done)))
 
 (define bf.install-targets
   missing _ _ _ _ -> (bf.usage "skills install: need --target")
