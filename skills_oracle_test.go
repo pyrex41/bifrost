@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -77,6 +78,96 @@ func TestSkillProtocolParity(t *testing.T) {
 			pass, why := judgeCheck(mode, out)
 			if p, w := originalJudgeCheck(mode, out); p != pass || w != why {
 				t.Fatalf("%q %q: %v %q want %v %q", mode, out, pass, why, p, w)
+			}
+		}
+	}
+}
+
+// extractShenBlocks returns the shen blocks of one Markdown file, in order.
+func originalExtractShenBlocks(file, text string) ([]shenBlock, error) {
+	var blocks []shenBlock
+	lines := strings.Split(text, "\n")
+	prev := ""
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimRight(lines[i], "\r")
+		trimmed := strings.TrimSpace(line)
+		if fence, info, ok := openingFence(trimmed); ok {
+			start := i + 1
+			var body []string
+			closed := false
+			for i++; i < len(lines); i++ {
+				l := strings.TrimRight(lines[i], "\r")
+				if strings.HasPrefix(strings.TrimSpace(l), fence) && strings.Trim(strings.TrimSpace(l), string(fence[0])) == "" {
+					closed = true
+					break
+				}
+				body = append(body, l)
+			}
+			if !closed {
+				return nil, fmt.Errorf("%s:%d: unclosed code fence", file, start)
+			}
+			if info == "shen" {
+				b := shenBlock{File: file, Line: start, Mode: "accept", Code: strings.Join(body, "\n") + "\n"}
+				switch prev {
+				case "<!-- reject -->":
+					b.Mode = "reject"
+				case "<!-- skip -->":
+					b.Mode = "skip"
+				case "<!-- fresh -->":
+					b.Fresh = true
+				case "<!-- untyped -->":
+					b.Untyped = true
+				}
+				blocks = append(blocks, b)
+			}
+			prev = ""
+			continue
+		}
+		if trimmed != "" {
+			prev = trimmed
+		}
+	}
+	return blocks, nil
+}
+
+// openingFence recognises ``` or ~~~ fences and returns the fence and the first
+// word of its info string.
+func openingFence(line string) (string, string, bool) {
+	for _, c := range []string{"`", "~"} {
+		if strings.HasPrefix(line, c+c+c) {
+			n := 0
+			for n < len(line) && string(line[n]) == c {
+				n++
+			}
+			info := strings.Fields(line[n:])
+			word := ""
+			if len(info) > 0 {
+				word = strings.ToLower(info[0])
+			}
+			return line[:n], word, true
+		}
+	}
+	return "", "", false
+}
+
+func extractShenBlocks(file, text string) ([]shenBlock, error) {
+	blocks, err := markdownBlocks(file, text)
+	if err != nil {
+		return nil, err
+	}
+	return decodeBlocks(file, blocks), nil
+}
+
+func TestSkillMarkdownOracle(t *testing.T) {
+	for _, fence := range []string{"~~~", "~~~~", "```", "`````"} {
+		for _, tag := range []string{"shen", " SHEN example", "ShEn", "shen-x", "go", ""} {
+			for _, end := range []string{fence, fence + fence, "~", "", fence + " other"} {
+				input := "intro\n<!-- reject -->\r\n\n  " + fence + tag + "\n  A\r\nB\n" + end + "\n"
+				want, oldErr := originalExtractShenBlocks("x", input)
+				got, err := extractShenBlocks("x", input)
+				if !reflect.DeepEqual(got, want) || fmt.Sprint(oldErr) != fmt.Sprint(err) {
+					t.Fatalf("%q got %#v %v want %#v %v", input, got, err, want, oldErr)
+				}
 			}
 		}
 	}

@@ -1,4 +1,5 @@
 (define bf.dispatch
+  skills ["skills" | Rest] W -> (bf.skills Rest W)
   launch [Verb | Rest] W -> (bf.launch-options Verb Rest "" "" false [])
   use ["use" "--project" Name] _ -> (bf.pin Name (bf.project))
   use ["use" Name "--project"] _ -> (bf.pin Name (bf.project))

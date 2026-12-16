@@ -112,3 +112,26 @@ are shared with the default executable. REPL launches inherit terminal
 streams. Eval and run capture stdout and stderr separately and append
 stderr to stdout. --raw disables normalization. The image reads POSIX
 templates and does not yet apply OS or alternate-kernel overrides.
+
+## Skills
+
+```sh
+/tmp/bifrost-app/bifrost skills list
+/tmp/bifrost-app/bifrost skills check --impl shen-jit
+/tmp/bifrost-app/bifrost skills check --impl shen-scheme --dir ./skills
+/tmp/bifrost-app/bifrost skills install --target all --project . --dry-run
+/tmp/bifrost-app/bifrost skills install --target raw --dir ./docs shen-types
+```
+
+The bundle includes the skills directory. Markdown fence parsing, block
+accumulation, driver expressions, typecheck verdicts and destination
+selection are shared with the default CLI. Checking executes the selected
+examples on a real host. Only check trusted sources. A failed process
+cannot pass by printing a success marker.
+
+The POSIX installer stages regular files in the destination parent,
+limits each file to 16 MiB and skips symlinks. Existing destinations
+require --force. Replacement moves the old directory aside until the
+staged tree has been placed. A dry run creates no directories.
+The list and per-block fixtures record output from cc1a376. Tests compare
+both live ports to the fixtures, including rejection and untyped blocks.

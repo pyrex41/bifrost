@@ -22,6 +22,8 @@ cp -R *.go go.mod go.sum adapters.json benchmarks cases programs examples skills
 cp "$work/full/"*.kl "$work/app/shen/generated/"
 (cd "$work/app"; go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill|ParseKL|Scope|StrictParity|ReadUser)' .; go build -tags referencekernel -trimpath -o "$work/whole" .)
 for name in release sliced whole; do
+  "$work/$name" skills check --impl shen-jit >"$work/$name.skills"
+  diff -u image/skill-check.txt "$work/$name.skills"
   "$work/$name" impls >"$work/$name.ports"
   grep -Eq '^shen-jit +installed ' "$work/$name.ports"
   "$work/$name" --impls shen-jit >"$work/$name.log"

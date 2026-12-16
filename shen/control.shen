@@ -5,3 +5,4 @@
 (load "judge.shen")
 (load "scope.shen")
 (load "matrix.shen")
+(load "markdown.shen")

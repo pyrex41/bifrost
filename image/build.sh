@@ -8,7 +8,7 @@ jit=${BIFROST_SHEN_JIT:?absolute path to Shen/JIT 0.16}
 "$jit" --version | grep -F '43.7 (port ("native" "0.16")' >/dev/null
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp -R cases adapters.json image/bifrost.shenmod image/run.shen image/suite.shen image/parity.shen image/ports.shen image/front.shen shen/install.shen shen/scope.shen shen/cli.shen shen/judge.shen shen/normalize.shen shen/matrix.shen "$work"
+cp -R cases adapters.json image/bifrost.shenmod image/run.shen image/suite.shen image/parity.shen image/ports.shen image/front.shen image/skills.shen shen/markdown.shen shen/install.shen shen/scope.shen shen/cli.shen shen/judge.shen shen/normalize.shen shen/matrix.shen "$work"
 export LC_ALL=C
 printf '(set *bf-corpus* (mapcan (fn bf.read-cases) [' >"$work/data.shen"
 for file in cases/*.json; do
@@ -19,6 +19,6 @@ printf ']))\n' >>"$work/data.shen"
 CFLAGS="-O2" sh "$(dirname "$jit")/lib/build-process.sh" "$dest/shen-process.so"
 CFLAGS="-O2" sh "$(dirname "$jit")/lib/build-fs.sh" "$dest/shen-fs.so"
 (cd "$work" && "$jit" build bifrost.shenmod --open -o "$dest/bifrost-image")
-cp -R programs image/bifrost LICENSE "$dest/"
+cp -R skills programs image/bifrost LICENSE "$dest/"
 mkdir "$dest/jit-licenses"
 cp "$(dirname "$jit")"/LICENSE*.txt "$dest/jit-licenses/"

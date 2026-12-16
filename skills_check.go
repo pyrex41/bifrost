@@ -36,71 +36,27 @@ type shenBlock struct {
 	Code    string
 }
 
-// extractShenBlocks returns the shen blocks of one Markdown file, in order.
-func extractShenBlocks(file, text string) ([]shenBlock, error) {
-	var blocks []shenBlock
+func markdownBlocks(file, text string) (kl.Obj, error) {
 	lines := strings.Split(text, "\n")
-	prev := ""
-	for i := 0; i < len(lines); i++ {
-		line := strings.TrimRight(lines[i], "\r")
-		trimmed := strings.TrimSpace(line)
-		if fence, info, ok := openingFence(trimmed); ok {
-			start := i + 1
-			var body []string
-			closed := false
-			for i++; i < len(lines); i++ {
-				l := strings.TrimRight(lines[i], "\r")
-				if strings.HasPrefix(strings.TrimSpace(l), fence) && strings.Trim(strings.TrimSpace(l), string(fence[0])) == "" {
-					closed = true
-					break
-				}
-				body = append(body, l)
-			}
-			if !closed {
-				return nil, fmt.Errorf("%s:%d: unclosed code fence", file, start)
-			}
-			if info == "shen" {
-				b := shenBlock{File: file, Line: start, Mode: "accept", Code: strings.Join(body, "\n") + "\n"}
-				switch prev {
-				case "<!-- reject -->":
-					b.Mode = "reject"
-				case "<!-- skip -->":
-					b.Mode = "skip"
-				case "<!-- fresh -->":
-					b.Fresh = true
-				case "<!-- untyped -->":
-					b.Untyped = true
-				}
-				blocks = append(blocks, b)
-			}
-			prev = ""
-			continue
-		}
-		if trimmed != "" {
-			prev = trimmed
-		}
+	rows := make([]kl.Obj, len(lines))
+	for i, line := range lines {
+		raw := strings.TrimRight(line, "\r")
+		rows[i] = shenStrings([]string{raw, strings.TrimSpace(raw)})
 	}
-	return blocks, nil
+	result := kl.ListToSlice(shenCall("bf.blocks", listObjects(rows)))
+	if line := int(kl.GetNumber(result[0])); line != 0 {
+		return kl.Nil, fmt.Errorf("%s:%d: unclosed code fence", file, line)
+	}
+	return result[1], nil
 }
 
-// openingFence recognises ``` or ~~~ fences and returns the fence and the first
-// word of its info string.
-func openingFence(line string) (string, string, bool) {
-	for _, c := range []string{"`", "~"} {
-		if strings.HasPrefix(line, c+c+c) {
-			n := 0
-			for n < len(line) && string(line[n]) == c {
-				n++
-			}
-			info := strings.Fields(line[n:])
-			word := ""
-			if len(info) > 0 {
-				word = strings.ToLower(info[0])
-			}
-			return line[:n], word, true
-		}
+func decodeBlocks(file string, forms kl.Obj) []shenBlock {
+	var blocks []shenBlock
+	for _, v := range kl.ListToSlice(forms) {
+		fields := kl.ListToSlice(v)
+		blocks = append(blocks, shenBlock{file, int(kl.GetNumber(fields[0])), kl.GetString(fields[1]), fields[2] == kl.True, fields[3] == kl.True, kl.GetString(fields[4])})
 	}
-	return "", "", false
+	return blocks
 }
 
 // shenProgram is one check: the block, and the earlier accepted blocks of its
@@ -131,22 +87,14 @@ func skillPrograms(fsys fs.FS, names []string) ([]shenProgram, error) {
 			if err != nil {
 				return nil, err
 			}
-			blocks, err := extractShenBlocks(f, string(b))
+			blocks, err := markdownBlocks(f, string(b))
 			if err != nil {
 				return nil, err
 			}
-			var acc []shenBlock
-			for _, bl := range blocks {
-				if bl.Mode == "skip" {
-					continue
-				}
-				if bl.Fresh {
-					acc = nil
-				}
-				progs = append(progs, shenProgram{Block: bl, Before: append([]shenBlock(nil), acc...)})
-				if bl.Mode == "accept" {
-					acc = append(acc, bl)
-				}
+			for _, row := range kl.ListToSlice(shenCall("bf.programs", blocks, kl.Nil)) {
+				steps := decodeBlocks(f, row)
+				last := len(steps) - 1
+				progs = append(progs, shenProgram{steps[last], steps[:last]})
 			}
 		}
 	}
@@ -241,6 +189,8 @@ func cmdSkillsCheck(rest []string) int {
 		pass, why := judgeCheck(p.Block.Mode, r.Out)
 		if r.Timeout {
 			pass, why = false, "timed out"
+		} else if pass && r.Rc != 0 {
+			pass, why = false, "host exited unsuccessfully"
 		}
 		where := path.Clean(p.Block.File) + fmt.Sprintf(":%d", p.Block.Line)
 		mode := p.Block.Mode

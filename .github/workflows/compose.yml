@@ -2,9 +2,9 @@ name: Shen composition
 
 on:
   push:
-    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
   pull_request:
-    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
 
 jobs:
   verify:

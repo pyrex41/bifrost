@@ -157,3 +157,14 @@ an independent VM and checked both Fibonacci values. See image/README.md
 for the standalone verification commands. Release binaries still depend
 on Go, and the alternate runner lacks installer, benchmark and broad
 adapter coverage.
+
+## Markdown skills
+
+The original fence parser now lives in skills_oracle_test.go. The shared
+Shen parser matched its results on 120 combinations of fence delimiters,
+language tags and closing lines. The macOS arm64 saved image checked 27
+bundled programs on JIT 0.16 and Scheme 9aa804e with zero failures.
+Installation checks covered four home and project targets, raw output,
+dry runs, conflict refusal and stale-file replacement including a symlink
+to an unrelated directory. The checker rejected malformed Markdown, a
+bad typed example and a launcher that printed success before exiting 7.
