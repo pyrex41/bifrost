@@ -30,3 +30,5 @@ for runner in "$work/cli" "$work/app/bifrost"; do
       .impls["shen-lua"] == {"status":"PASS","norm":"6765"})
   ' >/dev/null
 done
+sh image/verify-installs.sh "$work/cli" "$work/app" \
+  "$YGGDRASIL_SHEN_GO_DIR" "$YGGDRASIL_SHEN_LUA_DIR"

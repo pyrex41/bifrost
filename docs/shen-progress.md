@@ -457,12 +457,24 @@ for open and closed builds. The controller kernel occupies 21,031 bytes.
 The installer fixtures use a local Git repository and recording executables.
 They exercise recipe semantics without installing third-party software.
 
+For real installs, `sh image/verify-builder.sh` also runs
+`image/verify-installs.shen` against both launchers. It uses the pinned
+Shen/Go and Shen/Lua checkouts as local Git sources, restricts Git to file
+transport and disables Go module downloads during each test. Each profile
+gets a separate temporary home. The test checks the installed commit,
+kernel and arithmetic after a fresh install, reuse, switching from 43.7 to
+43.4 and back, and forced installation. Go rebuilds on a kernel change.
+Lua selects the kernel at runtime. A broken Go executable prints 43.7 and
+exits 9 to check that a plausible version cannot hide a failed probe.
+A missing Git source exercises the two launchers’ distinct exit codes.
+
 ### Startup and independent module replay
 
 The default build initially loads only the primitive definitions in
 `shen/startup.shen`. Routing, skill headers and listing work before the
-remaining modules are loaded. The first general controller call loads the
-rest exactly once while holding the VM lock. Reference builds initialize
+remaining modules are loaded. General controller calls use a definition
+index and a Shen dependency traversal to load the requested definitions
+under the VM lock. Reference builds initialize
 the selected kernel unconditionally. `TestRouterColdStart` uses a new
 process so an earlier test cannot supply a missing definition.
 
