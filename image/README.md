@@ -3,7 +3,7 @@
 This Go-free build targets the built-in 43.7 matrix and project suites on
 Shen/JIT and the pyrex41 Shen/Scheme fork. Use the dynamic Shen/JIT
 0.16 release with its lib directory, a C compiler, the Scheme checkout
-pinned by adapters.json and shen-compose 0.4.0 for the fault check.
+pinned by adapters.json and shen-compose 0.4.0 for the closed build and fault check.
 
 ```sh
 export BIFROST_SHEN_JIT=/absolute/path/to/shen-jit
@@ -191,7 +191,7 @@ requires neither repository, Go nor shen-compose.
 
 ### Closed and open builds
 
-The default build uses Shen/JIT's closed mode. The builder follows calls
+The default build applies `compose/closed.shen` before invoking Shen/JIT in closed mode. The builder follows calls
 from `bf.image-main` and retains the foreign procedures declared by the
 pinned filesystem and process libraries. The program passes user expressions
 to the selected host. Benchmark number tokens pass through JSON validation

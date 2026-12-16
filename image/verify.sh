@@ -6,13 +6,18 @@ trap 'rm -rf "$work"' EXIT
 image/build.sh "$work/a"
 image/build.sh "$work/b"
 cmp "$work/a/bifrost-image" "$work/b/bifrost-image"
-sh image/verify-bench.sh "$work/a/bifrost" "$work"
-sh image/verify-deploy.sh "$work/a/bifrost" "$work"
-sh image/verify-tools.sh "$work/a/bifrost" "$work"
-sh image/verify-front.sh "$work/a/bifrost" "$work"
-sh image/verify-skills.sh "$work/a/bifrost" "$work"
-sh image/verify-suite.sh "$work/a/bifrost" "$work"
-"$work/a/bifrost" --json --impls=shen-jit,shen-scheme >"$work/report"
+image/build.sh "$work/open" --open
+for profile in a open; do
+  run="$work/$profile/bifrost"
+  scratch="$work/fixtures-$profile"
+  mkdir "$scratch"
+  for feature in bench deploy tools front skills suite; do
+    sh "image/verify-$feature.sh" "$run" "$scratch"
+  done
+  "$run" --json --impls=shen-jit,shen-scheme >"$work/report-$profile"
+done
+cmp "$work/report-a" "$work/report-open"
+cp "$work/report-a" "$work/report"
 head -n 1 "$work/report" | jq -e '
   .available == ["shen-scheme","shen-jit"] and .skipped == {} and
   (.cases | length) == 82 and
@@ -32,7 +37,6 @@ grep 'requires distinct' "$work/single"
 grep -Fx 'Executed 72 cases on two ports' "$work/result"
 sed '$d' "$work/result" >"$work/verdicts"
 diff -u image/expected.txt "$work/verdicts"
-image/build.sh "$work/open" --open
 "$work/open/bifrost" --verdicts >"$work/baseline"
 cmp "$work/baseline" "$work/result"
 test "$(wc -c <"$work/a/bifrost-image")" -lt "$(wc -c <"$work/open/bifrost-image")"

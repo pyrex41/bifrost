@@ -33,6 +33,12 @@ jobs:
         run: |
           set -eu
           mkdir -p compose/generated compose/fault-generated
+          closed=$(mktemp -d)
+          shen-compose --config compose/closed.shen --list
+          shen-compose --config compose/closed.shen --output "$closed"
+          shen-compose --config compose/closed.shen --output "$closed" --check
+          printf '\nchanged\n' >>"$closed/bench.shen"
+          if shen-compose --config compose/closed.shen --output "$closed" --check; then exit 1; fi
           shen-compose --config compose/compose.shen --list
           shen-compose --config compose/compose.shen
           shen-compose --config compose/fault-compose.shen
