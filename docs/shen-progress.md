@@ -433,3 +433,7 @@ tree fails, the controller requests restoration before cleanup. A failed
 restore keeps the private backup for recovery. This protocol covers
 reported failures during one install. It does not coordinate concurrent
 writers or guarantee recovery after a crash.
+
+### Deployment reports
+
+Both launchers pass normalized target results to the same Shen decision and reporting code. It ignores unavailable targets, rejects comparisons with fewer than two participants and preserves individual successful cells when a build fails. Go still quotes arbitrary output bytes. The image uses its JSON encoder. Run `go test -run TestDeployment .` and `image/verify.sh` for exact disagreement, missing marker, unavailable toolchain and failed build diagnostics.

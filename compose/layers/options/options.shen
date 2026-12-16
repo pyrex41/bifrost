@@ -44,6 +44,11 @@
 (remove ygg.absent)
 (remove ygg.check-inventory)
 (remove ygg.previous-only)
+(remove ygg.merge-errors)
+(remove ygg.export-each)
+(remove ygg.undo-export)
+(remove ygg.place-export)
+(remove ygg.save-export)
 
 \\ The command name already includes the application prefix.
 (override ygg.help)
