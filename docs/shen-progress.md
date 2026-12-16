@@ -313,3 +313,20 @@ reports for int-mul and recursion-fib-file across thirteen hosts.
 Yggdrasil's bare image cannot make this switch directly. Its closed
 build traced yggdrasil.check through shen.assumetypes and declare to
 shen-jit.eval-kl.
+
+Ten alternating trials on 2026-12-15 used the macOS arm64 system time
+utility around fresh wrapper invocations with a warm filesystem. The
+open and closed images used the same controller sources as da5d503.
+Each command had to produce identical stdout on every trial. The machine
+was also running other qualification work. These figures describe this
+run and do not establish a statistically significant throughput change.
+
+| Invocation | Open median ms | Closed median ms | Open peak RSS median KiB | Closed peak RSS median KiB |
+|---|---:|---:|---:|---:|
+| --list | 64.9 | 59.6 | 10,048 | 6,048 |
+| --impls shen-jit,shen-scheme | 7,073.0 | 6,862.5 | 60,640 | 60,640 |
+
+The two adapter libraries total 88,200 bytes on this machine. The closed
+executable and these libraries fit in 993,072 bytes before adding fixtures,
+licenses and the shell entry point. This measurement applies to the POSIX
+bundle. It excludes the Shen hosts selected for comparison.

@@ -32,3 +32,6 @@ checksum:
 
 release:
   draft: false
+  extra_files:
+    - glob: .release-posix/bifrost-posix-*.tar.gz
+    - glob: .release-posix/posix-checksums.txt

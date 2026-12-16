@@ -32,3 +32,4 @@ __pycache__/
 /bifrost
 /bifrost_bin
 !/shen/generated/*.kl
+/.release-posix/

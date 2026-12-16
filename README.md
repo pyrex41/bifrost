@@ -115,3 +115,14 @@ See [skills/README.md](skills/README.md).
 chosen by the stage-1 host's kernel.
 
 License: Apache-2.0.
+
+## Shen release bundles
+
+The release workflow requires the six standard archive smoke tests and
+both POSIX builds. It stages the Linux x86-64 and macOS arm64 Shen
+bundles as additional assets, preserving the standard archive names.
+For releases containing these assets, download both `bifrost-posix-*.tar.gz`
+files and `posix-checksums.txt` to the same directory. Run
+`shasum -a 256 -c posix-checksums.txt`, extract the archive for your
+platform and keep the directory intact. Run `./bifrost` from that directory.
+The standard archives use the separate `checksums.txt` file.
