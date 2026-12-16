@@ -22,6 +22,7 @@
 
 (define bf.configure
   Work Caller -> (do (set *bf-caller* Caller)
+                     (set *bf-registry* "")
                      (set *bf-root* Work)
                      (set *bf-default* Work)
                      (set *bf-programs* (fs.join Work "programs"))
@@ -35,7 +36,7 @@
         Base (fs.parent Path)
         M (json.parse (read-file-as-string Path) [])
         Valid (if (= (hd M) object) true (simple-error "expected suite object"))
-        Adapters (if (= "" (bf.get M "adapters" "")) true (simple-error "custom adapters require the full CLI"))
+        Adapters (set *bf-registry* (bf.resolve Base (bf.get M "adapters" "") ""))
         Root (bf.resolve Base (bf.get M "root" "") Base)
         Dir (bf.resolve Base (bf.get M "cases_dir" "") "")
         Name (bf.get M "name" "")
@@ -49,3 +50,31 @@
 (define bf.extra
   _ [] -> false
   Line [P | Ps] -> (or (bf.starts (explode P) Line) (bf.extra Line Ps)))
+
+(define bf.find-path
+  _ [] -> ""
+  Base ["" | Xs] -> (bf.find-path Base Xs)
+  Base [Path | Xs] ->
+   (let File (bf.resolve Base Path "")
+        (if (= (:result.ok true) (fs.exists? File)) File (bf.find-path Base Xs))))
+
+(define bf.registry
+  "" Caller -> Caller
+  Path _ -> (do (set *bf-adapters* (json.parse (read-file-as-string Path) []))
+                (fs.parent Path)))
+
+(define bf.discover
+  Base Name ->
+   (let Config (bf.get (value *bf-adapters*) Name [])
+        Env (bf.get Config "env" "")
+        Override (if (= Env "") "" (bf.find-path (value *bf-caller*) (fs.getenv Env)))
+        Binary (if (= Override "") (bf.find-path Base (bf.get Config "default_paths" [])) Override)
+        [Name Binary]))
+
+(define bf.ports
+  Names -> (let Caller (value *bf-caller*)
+                File (if (= "" (value *bf-registry*))
+                         (bf.find-path Caller (append (fs.getenv "BIFROST_ADAPTERS") ["adapters.json"]))
+                         (value *bf-registry*))
+                Base (bf.registry File Caller)
+                (map (bf.discover Base) Names)))

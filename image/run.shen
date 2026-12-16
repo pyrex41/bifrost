@@ -57,7 +57,11 @@
   "special-hush" _ _ -> ["eval" "-q" "-l" "hush.shen"]
   "repl-eof" Adapter C -> (bf.command "repl" Adapter C)
   Mode _ _ -> (error "unsupported case mode ~A" Mode) where (not (element? Mode ["repl" "script" "version" "eval"]))
-  Mode Adapter C -> (bf.argv (tl (bf.get Adapter Mode [])) C))
+  Mode Adapter C -> (bf.template (bf.get Adapter Mode []) C))
+
+(define bf.template
+  ["{bin}" | Args] C -> (bf.argv Args C)
+  _ _ -> (simple-error "missing or unsupported adapter template"))
 
 (define bf.observe
   (:result.err (@p E _)) _ _ _ -> (error "child process failed ~A" (io.error-message E))
@@ -114,6 +118,7 @@
   _ -> (simple-error "host version probe failed"))
 
 (define bf.require-port
+  "" Token -> (error "launcher missing for ~A" Token)
   Bin Token ->
     (let R (process.run Bin ["--version"] (buffer.new 0)
                [[timeout 5000] [stdout-limit 4096] [stderr-limit 4096]])
@@ -145,9 +150,9 @@
   -> (bf.image-args (tl (value *argv*))))
 
 (define bf.image-args
-  [Work Caller Jit Scheme | Args] ->
+  [Work Caller | Args] ->
     (do (bf.configure Work Caller)
-    (bf.options Args Work [["shen-scheme" Scheme] ["shen-jit" Jit]] [] matrix false)))
+    (bf.options Args Work ["shen-scheme" "shen-jit"] [] matrix false)))
 
 (define bf.options
   [] W Ports Only Format Heavy -> (bf.image-run W Ports Only Format Heavy)
@@ -174,6 +179,7 @@
             [Name (bf.size Name) Mode (bf.size Mode) (bf.get C "expect" "") (bf.get C "heavy" false)]))
 
 (define bf.port-input
+  [Name ""] -> [Name (bf.size Name) "launcher missing" false]
   [Name Bin] -> [Name (bf.size Name) Bin true])
 
 (define bf.print-lines
@@ -222,7 +228,7 @@
                      (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-cases*))
         Valid (if (or (= Only []) (= (length Only) (length Cases))) true
                   (simple-error "unknown, repeated or unavailable case"))
-        (bf.dispatch-report F W Ports Cases)))
+        (bf.dispatch-report F W (bf.ports Ports) Cases)))
 
 (define bf.json-cells
   _ _ [] -> []

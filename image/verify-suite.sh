@@ -4,6 +4,7 @@ runner=$1
 project="$2/test project"
 mkdir -p "$project"
 cp -R examples/tiny-suite "$project/demo"
+cp adapters.json "$project/registry.json"
 cp image/tiny.txt "$project/baseline"
 cd "$project"
 "$runner" --suite demo/bifrost.suite.json >matrix
@@ -35,3 +36,21 @@ for invalid in '{"cases":[],"cases_dir":"tests"}' '{"cases_dir":"missing"}' '{';
   echo "$invalid" >broken.json
   if "$runner" --suite broken.json >bad 2>&1; then exit 1; fi
 done
+mkdir demo/config
+ln -s "$BIFROST_SHEN_JIT" demo/config/jit
+ln -s "$BIFROST_SHEN_SCHEME" demo/config/scheme
+jq '{ "shen-jit": ."shen-jit", "shen-scheme": ."shen-scheme" }
+    | ."shen-jit".default_paths=["absent","jit"]
+    | ."shen-scheme".default_paths=["scheme"]' registry.json >demo/config/ports.json
+jq '.adapters="config/ports.json"' demo/bifrost.suite.json >demo/custom.json
+(
+  unset BIFROST_SHEN_JIT BIFROST_SHEN_SCHEME
+  "$runner" --suite demo/custom.json --list >discovered
+  grep -F "$PWD/demo/config/jit" discovered
+  grep -F "$PWD/demo/config/scheme" discovered
+  BIFROST_ADAPTERS=demo/config/ports.json "$runner" --only int-mul --verdicts >result
+  grep -Fx 'PASS int-mul' result
+  rm demo/config/jit
+  if "$runner" --suite demo/custom.json >bad 2>&1; then exit 1; fi
+  grep 'launcher missing' bad
+)

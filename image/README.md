@@ -49,3 +49,11 @@ The runner resolves root, programs_dir and default_cwd from the manifest
 directory and per-case cwd from root. The verifier compares tiny-suite
 against original stdout in tiny.txt and requires a missing marker to fail
 even when both hosts agree. The native image targets POSIX paths.
+
+For these two ports, the image reads the suite's adapters file first,
+then BIFROST_ADAPTERS, then the caller's adapters.json, falling back
+to the embedded registry. A named suite registry must exist. Launcher
+environment paths resolve from the caller, default_paths from the registry
+directory. Use trusted projects and registries since they select executable
+programs. Only templates beginning with {bin} are supported. Listing shows
+missing binaries and comparison requires both version probes to succeed.
