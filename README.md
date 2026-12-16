@@ -134,13 +134,19 @@ The standard archives use the separate `checksums.txt` file.
 
 ### Windows Shen package
 
-The optional `bifrost-shen-windows-x86_64.zip` contains a Shen/JIT
-executable, its filesystem and process DLLs, a PowerShell entry point
-and application resources. Verify the archive against `windows-checksums.txt`
-and extract the entire directory before use. From PowerShell run
-`.\bifrost.ps1 --list`. The package uses the x64 runtime. Windows 11 on Arm runs it
-under emulation. For native Windows arm64 or environments with restricted
-script execution, use the standard executable.
+Verify `bifrost-shen-windows-x86_64.zip` against `windows-checksums.txt`.
+Copy `bifrost-single.exe` alone and run `.\bifrost-single.exe --list`.
+You can rename it to `bifrost.exe`. The executable includes the Shen/JIT
+runtime and requires no Go, PowerShell script or separate DLL installation.
+The x64 executable runs under emulation on Windows 11 Arm. Use the
+standard build for native Windows arm64.
+
+The standalone launcher requires a writable temporary directory that
+allows executable images and DLLs. It writes a worker, adapters and
+arguments there, waits for the worker to finish and removes them. Abrupt
+termination or a locked file can leave a `shen-win-*` directory containing
+command arguments. Keep the licenses when redistributing. For the directory
+version extract the entire ZIP and run `.\bifrost.ps1 --list`.
 
 The Windows qualification job compares two clean builds and tests the
 extracted ZIP from a separate Unicode working directory on both runners.

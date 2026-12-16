@@ -74,5 +74,7 @@ mkdir "$dest/jit-licenses"
 cp "$(dirname "$jit")"/LICENSE*.txt "$dest/jit-licenses/"
 if [ -n "$packer" ]; then
   cp -R "$packer/tests" "$dest/"
-  sh "$packer/scripts/pack-image.sh" "$dest" compose/layers/pack "$work" bifrost.shenmod "$dest/bifrost-single" "$@"
+  single="$dest/bifrost-single"
+  if [ "$platform" = windows ]; then single="$single.exe"; fi
+  YGGDRASIL_HOST="$jit" sh "$packer/scripts/pack-image.sh" "$dest" compose/layers/pack "$work" bifrost.shenmod "$single" "$@"
 fi

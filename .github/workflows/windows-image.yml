@@ -29,8 +29,12 @@ jobs:
           export COMPOSE="$tools/shen-compose-$(field version)-windows-x86_64/shen-compose.exe"
           export CC=gcc
           gcc -dumpmachine | grep x86_64-w64-mingw32
+          git init -q "$tools/shaker"
+          git -C "$tools/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          mkdir "$tools/packer"
+          git -C "$tools/shaker" archive FETCH_HEAD pack scripts/pack-image.sh tests/fib.shen | tar -xf - -C "$tools/packer"
           for run in first repeat; do
-            BIFROST_SHEN_JIT="$jit" sh image/build.sh "$tools/$run"
+            BIFROST_SHEN_JIT="$jit" sh image/build.sh "$tools/$run" --closed --pack "$tools/packer"
             for adapter in fs process; do
               mv "$tools/$run/shen-$adapter.so" "$tools/$run/shen-$adapter.dll"
             done
@@ -113,6 +117,24 @@ jobs:
           if (!(Select-String -Path matrix -Pattern '^bigint-2pow53-plus-1 +DVRG +DVRG +DIVERGE$')) { throw 'missing divergence' }
           & "$root/bifrost.ps1" --qualify --impls shen-jit --only int-mul 2>single
           if ($LASTEXITCODE -eq 0) { throw 'one port accepted' }
+          $bin = Join-Path $PWD 'renamed tool.exe'
+          Copy-Item "$root/bifrost-single.exe" $bin
+          $temp = Join-Path $PWD 'temporary café'
+          $null = New-Item -ItemType Directory -Path $temp
+          $env:TEMP = $env:TMP = $temp
+          & $bin --qualify --impls 'shen-jit,shen-go' --only 'int-mul,recursion-fib-file,bigint-2pow53-plus-1' >packed
+          if ($LASTEXITCODE) { Get-Content packed; throw "standalone exit $LASTEXITCODE" }
+          # The ps1 host writes CRLF via PowerShell. Native stdout may use LF.
+          if (((Get-Content packed) -join "`n") -cne ((Get-Content matrix) -join "`n")) {
+            Get-Content packed
+            throw 'standalone matrix'
+          }
+          $env:PATH = ''
+          & $bin skills list >skills
+          if ($LASTEXITCODE -or !(Select-String -Path skills -Pattern 'shen-review')) { throw 'skills missing' }
+          & $bin eval 2>bad
+          if ($LASTEXITCODE -ne 2) { throw 'usage status lost' }
+          if (Get-ChildItem -Force $temp) { throw 'standalone temporary files remain' }
           exit 0
       - name: Check native LuaRocks fallback and win32 overrides
         shell: pwsh
@@ -145,6 +167,8 @@ jobs:
             & "$root/bifrost.ps1" impls
             throw 'failed native lookup'
           }
+          & "$root/bifrost-single.exe" eval --impl shen-lua -e '(+ 40 2)' >answer
+          if ($LASTEXITCODE -or (Get-Content answer -Raw).Trim() -ne '42') { throw 'standalone Unicode lookup' }
           $env:FIXTURE_PORT = 'shen-go'
           & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
           if ($LASTEXITCODE -eq 0) { throw 'wrong port accepted' }
