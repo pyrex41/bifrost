@@ -33,6 +33,9 @@ else
   exit 2
 fi >>"$LOG"
 "$REAL_SHAKER" "$@"
+if [ "${INJECT:-}" = report ] && [ "$5" -ef "$BIFROST_SHEN_JIT" ]; then
+  echo mismatch >>"$3/yggdrasil.manifest.txt"
+fi
 if [ "${INJECT:-}" = yes ] && [ "$5" -ef "$BIFROST_SHEN_JIT" ]; then
   "$REAL_SHAKER" shake "$ALT" "$3.bad" --host "$5"
   for file in kernel.kl yggdrasil.manifest yggdrasil.manifest.txt; do
@@ -45,14 +48,29 @@ DRIVER
 chmod +x "$BIFROST_YGGDRASIL_BIN"
 printf '%s\n' scheme scheme jit jit >"$work/expected"
 set -- "$work/controller/bifrost" --heavy --only yggdrasil-shake-parity
-"$@" >"$work/ok"
-grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' "$work/ok"
-diff -u "$work/expected" "$LOG"
-: >"$LOG"
-if INJECT=yes "$@" >"$work/bad" 2>&1; then exit 1; fi
-grep -E '^yggdrasil-shake-parity +FAIL +FAIL +FAIL$' "$work/bad"
-grep 'artifacts differ across hosts' "$work/bad"
-diff -u "$work/expected" "$LOG"
+# Independently built launchers must reject changes confined to either file.
+go build -o "$work/default" .
+for cli in "$work/default" "$work/controller/bifrost"; do
+  for mutation in clean report yes; do
+    : >"$LOG"
+    status=0
+    INJECT="$mutation" BIFROST_PARITY_USER_KL=1 "$cli" --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity >"$work/check" 2>&1 || status=$?
+    if [ "$mutation" = clean ]; then
+      test "$status" = 0
+      grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' "$work/check"
+    else
+      test "$status" = 1
+      grep -E '^yggdrasil-shake-parity +FAIL +FAIL +FAIL$' "$work/check"
+    fi
+    if [ "$cli" = "$work/controller/bifrost" ]; then
+      diff -u "$work/expected" "$LOG"
+      if [ "$mutation" != clean ]; then grep 'artifacts differ across hosts' "$work/check"; fi
+    fi
+    sort "$LOG" >"$work/actual"
+    sort "$work/expected" >"$work/sorted"
+    diff -u "$work/sorted" "$work/actual"
+  done
+done
 
 if [ -n "${BIFROST_SHEN_WASM:-}" ]; then
   ports=shen-jit,shen-scheme,shen-wasm

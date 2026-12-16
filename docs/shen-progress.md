@@ -245,3 +245,21 @@ The run used CL 8c6dcdf, Go v1.9.0, Erlang b8c3501, Rust 8094582,
 Lua 2c8c5dc, ShenScript df791da, Scheme 9aa804e, Julia 0951a22 with
 Julia 1.12.7, Swift 216346c, Truffle 0c49539 with GraalVM, C d64801e,
 JIT 0.16 and Wasm d667435. The benchmark-only Joy VM was excluded.
+
+## Stage-one parity
+
+The default launcher and POSIX image use bf.parity-policy in shen/matrix.shen.
+At least two successful exports must agree. The default launcher rejects
+duplicate host files and compares the raw kernel and machine manifest.
+The MD5 prefixes in the display are informational. For qualification, set
+BIFROST_PARITY_USER_KL=1 and select the case for the applicable kernel.
+This requires all matching hosts, repeated byte equality on each host,
+both manifests and scope-aware user comparison across hosts. The POSIX
+image always uses these stronger artifact checks. The default launcher
+retains historical skip reporting for absent repositories and unmatched
+kernels outside strict mode. Such reports provide no qualification evidence.
+
+Set BIFROST_PARITY_JULIA=1 to include Julia in the default parity run.
+Each Julia export gets ten minutes. image/verify-parity.sh exercises both
+launchers against real JIT and Scheme builds and requires exit 1 for
+independent changes to user code and the text manifest.

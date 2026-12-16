@@ -175,3 +175,15 @@
   [] -> false
   [[_ false _] | _] -> true
   [_ | Rows] -> (bf.deploy-failed Rows))
+
+\\ Both launchers provide one complete export per participating host.
+(define bf.parity-policy
+  [First Second | Rest] -> (bf.compare-exports First [Second | Rest])
+  _ -> insufficient)
+
+(define bf.compare-exports
+  _ [] -> agree
+  X [X | Rest] -> (bf.compare-exports X Rest)
+  [K M R _] [[K M R _] | _] -> users
+  [K M _ _] [[K M _ _] | _] -> report
+  _ _ -> artifacts)

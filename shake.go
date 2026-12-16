@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
-	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -196,6 +196,19 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	for n := range available {
 		results[n] = &implResult{Status: "SKIP"}
 	}
+	var seen []os.FileInfo
+	for _, name := range sortedImpls(available) {
+		info, err := os.Stat(available[name].Bin)
+		if err != nil {
+			return caseResult{Verdict: "FAIL", Detail: "unavailable parity host " + name}
+		}
+		for _, previous := range seen {
+			if os.SameFile(previous, info) {
+				return caseResult{Verdict: "FAIL", Detail: "duplicate parity host " + name}
+			}
+		}
+		seen = append(seen, info)
+	}
 	ygg := resolveYggdrasil()
 	repo := yggdrasilRepoDir()
 	// shake_files is a JSON array literal like ["tests/fib.shen"]; take the first.
@@ -222,12 +235,8 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 		return caseResult{Verdict: "FAIL", Detail: err.Error()}
 	}
 	defer os.RemoveAll(tmp)
-	type dig struct {
-		kernel, manifest string
-		user             map[string]string
-	}
-	digs := map[string]dig{}
-
+	var builds []kl.Obj
+	var kernelID, manifestID string
 	for _, name := range sortedImpls(available) {
 		// shen-julia hosts the shake correctly but, with no sysimage, loading
 		// yggdrasil + walking the callgraph in the interpreter takes minutes —
@@ -239,114 +248,106 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 			continue
 		}
 		im := available[name]
-		out := filepath.Join(tmp, name)
-		launcher := append(append([]string{}, im.Cfg.Launcher...), im.Bin)
-		argv := append(append([]string{}, ygg...),
-			"shake", prog, out, "--host", strings.Join(launcher, " "))
-		if name == "shen-lua" {
-			argv = append(argv, "--eval-style", "positional")
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeoutHeavy)
-		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Stderr = os.Stderr
-		err := cmd.Run()
-		cancel()
 		r := results[name]
-		kpath, mpath := filepath.Join(out, "kernel.kl"), filepath.Join(out, "yggdrasil.manifest")
-		if err != nil || !fileNonEmpty(kpath) || !fileNonEmpty(mpath) {
-			r.Status, r.Norm = "FAIL", "no/empty artefacts"
+		run := func(out string) (map[string]string, error) {
+			launcher := append(append([]string{}, im.Cfg.Launcher...), im.Bin)
+			argv := append(append([]string{}, ygg...), "shake", prog, out, "--host", strings.Join(launcher, " "))
+			if name == "shen-lua" {
+				argv = append(argv, "--eval-style", "positional")
+			}
+			limit := timeoutHeavy
+			if name == "shen-julia" {
+				limit = 10 * time.Minute
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), limit)
+			defer cancel()
+			cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+			if name == "shen-julia" {
+				cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
+			}
+			cmd.Stderr = os.Stderr
+			if err := cmd.Run(); err != nil {
+				return nil, err
+			}
+			return parityFiles(out, strictUsers)
+		}
+		out := filepath.Join(tmp, name)
+		files, err := run(out)
+		if err != nil {
+			r.Status, r.Norm = "FAIL", err.Error()
 			continue
 		}
-		kd, md := md5File(kpath), md5File(mpath)
-		user := map[string]string{}
 		if strictUsers {
-			var readErr error
-			user, readErr = readUserArtifacts(out, mpath)
-			if readErr != nil {
-				r.Status, r.Norm = "FAIL", readErr.Error()
+			repeat, err := run(out + ".repeat")
+			if err != nil || !maps.Equal(files, repeat) {
+				r.Status, r.Norm = "FAIL", "same-host repeated build failed or differs"
 				continue
 			}
 		}
-		digs[name] = dig{kd, md, user}
-		r.Status, r.Norm = "PASS", kd[:8]+"/"+md[:8]
-		if strictUsers {
-			repeatOut := out + ".repeat"
-			repeatCtx, repeatCancel := context.WithTimeout(context.Background(), timeoutHeavy)
-			repeatArgv := append([]string{}, argv...)
-			for i := range repeatArgv {
-				if repeatArgv[i] == out {
-					repeatArgv[i] = repeatOut
-				}
-			}
-			repeatCmd := exec.CommandContext(repeatCtx, repeatArgv[0], repeatArgv[1:]...)
-			repeatErr := repeatCmd.Run()
-			repeatCancel()
-			if repeatErr != nil || md5File(filepath.Join(repeatOut, "kernel.kl")) != kd || md5File(filepath.Join(repeatOut, "yggdrasil.manifest")) != md {
-				r.Status, r.Norm = "FAIL", "same-host repeated build is not deterministic"
-				continue
-			}
-			repeatUser, readErr := readUserArtifacts(repeatOut, filepath.Join(repeatOut, "yggdrasil.manifest"))
-			if readErr != nil || !sameStringMap(user, repeatUser) {
-				r.Status, r.Norm = "FAIL", "same-host repeated user KLambda differs"
-				continue
-			}
-		}
+		builds = append(builds, parityRecord(files))
+		kernelID = fmt.Sprintf("%x", md5.Sum([]byte(files["kernel.kl"])))[:8]
+		manifestID = fmt.Sprintf("%x", md5.Sum([]byte(files["yggdrasil.manifest"])))[:8]
+		r.Status, r.Norm = "PASS", kernelID+"/"+manifestID
 	}
-	if len(digs) == 0 {
-		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "no host produced stage-1 artefacts"}
-	}
-	if strictUsers {
-		for _, n := range sortedImpls(available) {
-			if results[n].Status == "SKIP" {
-				return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "strict user-KL parity unavailable on host " + n}
-			}
-		}
-	}
-	// Any FAIL among the impls that ran?
 	for _, n := range sortedKeys(results) {
-		if results[n].Status == "FAIL" {
-			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "some hosts produced no/empty stage-1 artefacts"}
+		if results[n].Status == "FAIL" || (strictUsers && results[n].Status == "SKIP") {
+			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "stage-1 parity unavailable on host " + n}
 		}
 	}
-	distinct := map[string]bool{}
-	for _, d := range digs {
-		distinct[d.kernel+"/"+d.manifest] = true
+	res := caseResult{PerImpl: results, Verdict: "FAIL"}
+	switch kl.GetSymbol(shenCall("bf.parity-policy", listObjects(builds))) {
+	case "agree":
+		res.Verdict = "PASS"
+		res.Detail = fmt.Sprintf("kernel.kl + yggdrasil.manifest BYTE-IDENTICAL across %d hosts (kernel md5 %s, manifest md5 %s)", len(builds), kernelID, manifestID)
+		return res
+	case "users":
+		res.Detail = "normalized user KLambda differs across hosts"
+	case "report":
+		res.Detail = "yggdrasil.manifest.txt differs across hosts"
+	case "artifacts":
+		res.Detail = "kernel.kl/manifest bytes disagree"
+	case "insufficient":
+		res.Detail = "parity requires at least two successful hosts"
+	default:
+		panic("invalid parity verdict")
 	}
-	if len(distinct) > 1 {
-		setAll(results, "FAIL")
-		var parts []string
-		for _, n := range sortedKeys2map(digs) {
-			parts = append(parts, fmt.Sprintf("%s=%s/%s", n, digs[n].kernel[:8], digs[n].manifest[:8]))
-		}
-		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "kernel.kl/manifest digests disagree: " + strings.Join(parts, "; ")}
-	}
-	var sample dig
-	for _, d := range digs {
-		sample = d
-		break
-	}
-	if strictUsers {
-		if len(digs) < 2 {
-			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "strict user-KL parity requires at least two successful hosts"}
-		}
-		var first dig
-		for _, d := range digs {
-			first = d
-			break
-		}
-		for _, n := range sortedKeys2map(digs) {
-			if !sameScope(first.user, digs[n].user) {
-				setAll(results, "FAIL")
-				return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "normalized user KLambda differs across hosts"}
-			}
+	for _, r := range results {
+		if r.Status == "PASS" {
+			r.Status = "FAIL"
 		}
 	}
-	if len(digs) == 1 {
-		return caseResult{PerImpl: results, Verdict: "PASS",
-			Detail: fmt.Sprintf("one host on this kernel, so nothing was compared (kernel md5 %s, manifest md5 %s)", sample.kernel[:8], sample.manifest[:8])}
+	return res
+}
+
+func parityFiles(dir string, strict bool) (map[string]string, error) {
+	files := map[string]string{}
+	names := []string{"kernel.kl", "yggdrasil.manifest"}
+	if strict {
+		var err error
+		files, err = readUserArtifacts(dir, filepath.Join(dir, names[1]))
+		if err != nil {
+			return nil, err
+		}
+		names = append(names, "yggdrasil.manifest.txt")
 	}
-	return caseResult{PerImpl: results, Verdict: "PASS",
-		Detail: fmt.Sprintf("kernel.kl + yggdrasil.manifest BYTE-IDENTICAL across %d hosts (kernel md5 %s, manifest md5 %s)", len(digs), sample.kernel[:8], sample.manifest[:8])}
+	for _, name := range names {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || len(data) == 0 {
+			return nil, fmt.Errorf("missing or empty %s", name)
+		}
+		files[name] = string(data)
+	}
+	return files, nil
+}
+
+func parityRecord(files map[string]string) kl.Obj {
+	var users []kl.Obj
+	for _, name := range sortedKeys2map(files) {
+		if name != "kernel.kl" && name != "yggdrasil.manifest" && name != "yggdrasil.manifest.txt" {
+			users = append(users, shenStrings([]string{name, normalizedKL(files[name])}))
+		}
+	}
+	return listObjects([]kl.Obj{kl.MakeString(files["kernel.kl"]), kl.MakeString(files["yggdrasil.manifest"]), kl.MakeString(files["yggdrasil.manifest.txt"]), listObjects(users)})
 }
 
 func canonicalKL(v kl.Obj) string {
@@ -408,41 +409,10 @@ func readUserArtifacts(dir, manifestPath string) (map[string]string, error) {
 	return result, nil
 }
 
-func sameScope(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if v != b[k] && normalizedKL(v) != normalizedKL(b[k]) {
-			return false
-		}
-	}
-	return true
-}
-func sameStringMap(a, b map[string]string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k, v := range a {
-		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 func fileNonEmpty(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.Size() > 0
-}
-func md5File(p string) string {
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	sum := md5.Sum(b)
-	return hex.EncodeToString(sum[:])
 }
 func sortedImpls(m map[string]Impl) []string {
 	var ks []string

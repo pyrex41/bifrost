@@ -36,15 +36,6 @@ func TestNormalizedKLPreservesQuotedGeneratedNames(t *testing.T) {
 	}
 }
 
-func TestSameStringMap(t *testing.T) {
-	if !sameStringMap(map[string]string{"fib.kl": "x"}, map[string]string{"fib.kl": "x"}) {
-		t.Fatal("equal artifact maps rejected")
-	}
-	if sameStringMap(map[string]string{"fib.kl": "x"}, map[string]string{"fib.kl": "y"}) {
-		t.Fatal("different artifact maps accepted")
-	}
-}
-
 func TestReadUserArtifactsRejectsFalsePassInputs(t *testing.T) {
 	dir := t.TempDir()
 	manifest := filepath.Join(dir, "yggdrasil.manifest")
@@ -141,4 +132,52 @@ func TestStrictParityInertData(t *testing.T) {
 		normalizedKL("(f \"a\nb\")") == normalizedKL("(f \"a b\")") {
 		t.Fatal("whitespace inside and outside literals was conflated")
 	}
+}
+
+func TestParityRequiresIndependentLaunchers(t *testing.T) {
+	t.Setenv("BIFROST_PARITY_USER_KL", "1")
+	path, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := runYggdrasilParity(aCase{}, map[string]Impl{"a": {Bin: path}, "b": {Bin: path}})
+	if result.Verdict != "FAIL" || result.Detail != "duplicate parity host b" {
+		t.Fatal(result)
+	}
+}
+
+func TestPortableParityPolicy(t *testing.T) {
+	record := func(kernel, manifest, report, code string) kl.Obj {
+		return parityRecord(map[string]string{"kernel.kl": kernel, "yggdrasil.manifest": manifest, "yggdrasil.manifest.txt": report, "fib.kl": code})
+	}
+	code := "(defun f (V1) V1)"
+	first := record("k", "m", "r", code)
+	for _, tc := range []struct {
+		want string
+		rows []kl.Obj
+	}{
+		{"insufficient", nil},
+		{"insufficient", []kl.Obj{first}},
+		{"agree", []kl.Obj{first, record("k", "m", "r", "(defun f (V2) V2)")}},
+		{"users", []kl.Obj{first, first, record("k", "m", "r", "(defun f (V2) V1)")}},
+		{"report", []kl.Obj{first, record("k", "m", "changed", code)}},
+		{"artifacts", []kl.Obj{first, record("k", "changed", "r", code)}},
+		{"artifacts", []kl.Obj{first, record("changed", "m", "r", code)}},
+	} {
+		if got := kl.GetSymbol(shenCall("bf.parity-policy", listObjects(tc.rows))); got != tc.want {
+			t.Errorf("got %s want %s", got, tc.want)
+		}
+	}
+}
+
+func sameScope(a, b map[string]string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if v != b[k] && normalizedKL(v) != normalizedKL(b[k]) {
+			return false
+		}
+	}
+	return true
 }
