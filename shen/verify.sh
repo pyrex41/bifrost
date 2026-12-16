@@ -15,12 +15,12 @@ for module in shen/generated/*.kl; do
 done
 go build -trimpath -o "$work/release" .
 go build -trimpath -tags referencekernel -o "$work/sliced" .
-go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill)' .
+go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill|ParseKL|Scope|StrictParity|ReadUser)' .
 # Build from an isolated copy. Avoid hidden build state in the checkout.
 mkdir "$work/app"
 cp -R *.go go.mod go.sum adapters.json benchmarks cases programs examples skills shen "$work/app/"
 cp "$work/full/"*.kl "$work/app/shen/generated/"
-(cd "$work/app"; go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill)' .; go build -tags referencekernel -trimpath -o "$work/whole" .)
+(cd "$work/app"; go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill|ParseKL|Scope|StrictParity|ReadUser)' .; go build -tags referencekernel -trimpath -o "$work/whole" .)
 for name in release sliced whole; do
   "$work/$name" --impls shen-jit >"$work/$name.log"
   grep -Eq 'SUMMARY: [1-9][0-9]* pass, .* 0 FAIL .*1 impls' "$work/$name.log"

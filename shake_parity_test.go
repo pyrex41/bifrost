@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 func TestNormalizedKLIgnoresScopedGeneratedNames(t *testing.T) {
@@ -117,5 +119,26 @@ func TestStrictParityReadsEntireUserRecord(t *testing.T) {
 	}
 	if sameScope(before, after) {
 		t.Fatal("changed second program passed")
+	}
+}
+
+func TestStrictParityInertData(t *testing.T) {
+	for _, src := range []string{"", " ", ")", `("unfinished)`, "(a)(b))"} {
+		if _, ok := parseKL(src); ok {
+			t.Fatalf("invalid source passed: %q", src)
+		}
+	}
+	for _, src := range []string{
+		`("user")`, `("user" "fib.kl" "fib.kl")`, `("user" "kernel.kl")`,
+		`("user" "../fib.kl")`, `("user" "fib.kl" bad)`, `("user" ("fib.kl"))`,
+	} {
+		forms, ok := parseKL(src)
+		if !ok || len(stringList(shenCall("bf.users", forms, kl.Nil))) != 0 {
+			t.Fatalf("invalid manifest record passed: %q", src)
+		}
+	}
+	if normalizedKL("(f\u2003x)") != normalizedKL("(f x)") ||
+		normalizedKL("(f \"a\nb\")") == normalizedKL("(f \"a b\")") {
+		t.Fatal("whitespace inside and outside literals was conflated")
 	}
 }

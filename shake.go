@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/pyrex41/shen-go/kl"
 )
@@ -361,19 +360,6 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 		Detail: fmt.Sprintf("kernel.kl + yggdrasil.manifest BYTE-IDENTICAL across %d hosts (kernel md5 %s, manifest md5 %s)", len(digs), sample.kernel[:8], sample.manifest[:8])}
 }
 
-// Keep literal tokens byte-exact. The Shen controller uses lexical indices
-// for bound names and never evaluates generated or user forms.
-func (x *klNode) data() kl.Obj {
-	if x.atom != "" {
-		return kl.MakeString(x.atom)
-	}
-	v := kl.Nil
-	for i := len(x.list) - 1; i >= 0; i-- {
-		v = kl.Cons(x.list[i].data(), v)
-	}
-	return v
-}
-
 func canonicalKL(v kl.Obj) string {
 	if kl.IsString(v) {
 		return strconv.Quote(kl.GetString(v))
@@ -393,95 +379,12 @@ func normalizedKL(src string) string {
 	if !ok {
 		return src
 	}
-	return canonicalKL(shenCall("bf.scope-body", root.data(), kl.Nil))
+	return canonicalKL(shenCall("bf.scope-body", root, kl.Nil))
 }
 
-type klNode struct {
-	atom string
-	list []*klNode
-}
-
-func parseKL(s string) (*klNode, bool) {
-	tokens := tokenizeKL(s)
-	if tokens == nil {
-		return nil, false
-	}
-	index := new(int)
-	var forms []*klNode
-	for *index < len(tokens) {
-		form, ok := parseKLTokens(tokens, index)
-		if !ok {
-			return nil, false
-		}
-		forms = append(forms, form)
-	}
-	return &klNode{list: forms}, len(forms) > 0
-}
-func tokenizeKL(s string) []string {
-	var out []string
-	var b strings.Builder
-	quoted := false
-	for _, r := range s {
-		if quoted {
-			b.WriteRune(r)
-			if r == '"' {
-				quoted = false
-			}
-			continue
-		}
-		if r == '"' {
-			if b.Len() > 0 {
-				out = append(out, b.String())
-				b.Reset()
-			}
-			quoted = true
-			b.WriteRune(r)
-		} else if unicode.IsSpace(r) || r == '(' || r == ')' {
-			if b.Len() > 0 {
-				out = append(out, b.String())
-				b.Reset()
-			}
-			if r == '(' || r == ')' {
-				out = append(out, string(r))
-			}
-		} else {
-			b.WriteRune(r)
-		}
-	}
-	if quoted {
-		return nil
-	}
-	if b.Len() > 0 {
-		out = append(out, b.String())
-	}
-	return out
-}
-func parseKLTokens(t []string, i *int) (*klNode, bool) {
-	if *i >= len(t) {
-		return nil, false
-	}
-	if t[*i] == ")" {
-		return nil, false
-	}
-	if t[*i] != "(" {
-		x := &klNode{atom: t[*i]}
-		*i++
-		return x, true
-	}
-	*i++
-	var l []*klNode
-	for *i < len(t) && t[*i] != ")" {
-		x, ok := parseKLTokens(t, i)
-		if !ok {
-			return nil, false
-		}
-		l = append(l, x)
-	}
-	if *i >= len(t) {
-		return nil, false
-	}
-	*i++
-	return &klNode{list: l}, true
+func parseKL(s string) (kl.Obj, bool) {
+	forms := shenCall("bf.parse", shenStrings(strings.Split(s, "")))
+	return forms, forms != kl.Nil
 }
 
 func readUserArtifacts(dir, manifestPath string) (map[string]string, error) {
@@ -493,37 +396,22 @@ func readUserArtifacts(dir, manifestPath string) (map[string]string, error) {
 	if !ok {
 		return nil, fmt.Errorf("malformed manifest")
 	}
-	declared := map[string]bool{}
-	for _, form := range root.list {
-		if len(form.list) == 0 || form.list[0].atom != `"user"` {
-			continue
-		}
-		if len(form.list) < 2 {
-			return nil, fmt.Errorf("empty user record")
-		}
-		for _, item := range form.list[1:] {
-			if !strings.HasPrefix(item.atom, `"`) || !strings.HasSuffix(item.atom, `"`) {
-				return nil, fmt.Errorf("invalid user artifact")
-			}
-			name := strings.Trim(item.atom, `"`)
-			if name == "kernel.kl" || !filepath.IsLocal(name) || filepath.Base(name) != name || !strings.HasSuffix(name, ".kl") || declared[name] {
-				return nil, fmt.Errorf("invalid user artifact name")
-			}
-			declared[name] = true
-		}
-	}
+	declared := stringList(shenCall("bf.users", root, kl.Nil))
 	if len(declared) == 0 {
-		return nil, fmt.Errorf("manifest declares no user artifacts")
+		return nil, fmt.Errorf("manifest declares no valid user artifacts")
 	}
 	result := map[string]string{}
-	for name := range declared {
+	for _, name := range declared {
+		if !filepath.IsLocal(name) || filepath.Base(name) != name {
+			return nil, fmt.Errorf("invalid user artifact name")
+		}
 		path := filepath.Join(dir, name)
 		data, readErr := os.ReadFile(path)
 		if readErr != nil || len(data) == 0 {
 			return nil, fmt.Errorf("missing or empty user artifact %s", name)
 		}
 		parsed, valid := parseKL(string(data))
-		if !valid || !allKLForms(parsed) {
+		if !valid || shenCall("bf.forms", parsed) != kl.True {
 			return nil, fmt.Errorf("malformed user artifact %s", name)
 		}
 		result[name] = string(data)
@@ -531,17 +419,6 @@ func readUserArtifacts(dir, manifestPath string) (map[string]string, error) {
 	return result, nil
 }
 
-func allKLForms(root *klNode) bool {
-	if root == nil || len(root.list) == 0 {
-		return false
-	}
-	for _, form := range root.list {
-		if form == nil || form.atom != "" || len(form.list) == 0 {
-			return false
-		}
-	}
-	return true
-}
 func sameScope(a, b map[string]string) bool {
 	if len(a) != len(b) {
 		return false
