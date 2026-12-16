@@ -17,11 +17,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: aab8a6e1a8dafa378ea82bb9da556cfb88613c12
+          ref: 3d476c6a42aeba0c0f8df28ac11ac42cf6efd760
       - uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: 49793530276
+          run-id: 49799614703
           name: bifrost-shen-windows-arm64
           path: ${{ runner.temp }}/release
       - uses: actions/download-artifact@v4
