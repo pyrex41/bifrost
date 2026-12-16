@@ -471,3 +471,18 @@ Their routing probes still worked because they never parsed a flag. Both
 now check the ordered user files against `qualification/testdata/controller.modules`
 and run the actual option parser. A hexadecimal samples argument must
 decode to decimal 17. The empty control module is included in the inventory.
+
+### Loading the compatibility controller
+
+The release bridge indexes generated definitions by name. The primitive
+Shen function `bf.link` walks the KLambda forms returned by the reader
+and requests referenced definitions before evaluation. Removing each
+entry on first read handles recursion and shared dependencies. Only
+trusted build outputs enter the reader. User arguments remain data.
+This assumes named references. Dynamic symbol construction must supply
+explicit roots or use the complete reference build.
+
+`TestDefinitionIndex` compares every indexed form with a full read.
+`TestLinkClosure` recomputes the reachable definitions independently
+for each root. The reference build continues to load all modules and
+initialize the kernel.

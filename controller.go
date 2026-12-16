@@ -1,9 +1,10 @@
 package main
 
 import (
-	"bytes"
+	"bufio"
 	"fmt"
 	"io/fs"
+	"strings"
 	"sync"
 
 	"github.com/pyrex41/shen-go/kl"
@@ -18,6 +19,8 @@ var controller struct {
 	sync.Mutex
 	vm             kl.ControlFlow
 	started, ready bool
+	pending        map[string]string
+	reader         bufio.Reader
 }
 
 const startupFile = "shen/generated/startup.kl"
@@ -27,13 +30,56 @@ func loadControllerFile(file string) {
 	if err != nil {
 		panic(err)
 	}
-	forms, err := kl.ReadForms(bytes.NewReader(data))
+	if !referenceKernel && file != startupFile {
+		indexDefinitions(controller.pending, string(data))
+		return
+	}
+	forms, err := kl.ReadForms(strings.NewReader(string(data)))
 	if err != nil {
 		panic(err)
 	}
 	for _, form := range forms {
 		checked(kl.Eval(&controller.vm, form))
 	}
+}
+
+// Only generated defuns enter the index. TestDefinitionIndex checks every
+// boundary against the complete KLambda reader, including multiline strings.
+func indexDefinitions(index map[string]string, data string) {
+	const prefix = "(defun "
+	for data != "" {
+		form, _, more := strings.Cut(data, "\n"+prefix)
+		raw, def := strings.CutPrefix(form, prefix)
+		name, _, ok := strings.Cut(raw, " ")
+		if !def || !ok || name == "" || index[name] != "" {
+			panic("invalid controller definition: " + name)
+		}
+		index[name] = form
+		if !more {
+			return
+		}
+		data = data[len(form)+1:]
+	}
+}
+
+// bf.link requests each form once under the controller lock. Reuse the
+// reader buffer across requests. The callback never enters the evaluator.
+func readDefinition(c *kl.ControlFlow) {
+	key := c.Get(1)
+	if kl.IsSymbol(key) {
+		name := kl.GetSymbol(key)
+		if body, ok := controller.pending[name]; ok {
+			delete(controller.pending, name)
+			controller.reader.Reset(strings.NewReader(body))
+			form, e := kl.NewSexpReader(&controller.reader, false).Read()
+			if e != nil {
+				panic(e)
+			}
+			c.Return(form)
+			return
+		}
+	}
+	c.Return(kl.Nil)
 }
 
 func startupCall(name string, args ...kl.Obj) kl.Obj {
@@ -55,6 +101,7 @@ func callController(full bool, name string, args ...kl.Obj) kl.Obj {
 		if err != nil {
 			panic(err)
 		}
+		controller.pending = make(map[string]string)
 		for _, file := range files {
 			if file != startupFile {
 				loadControllerFile(file)
@@ -66,6 +113,13 @@ func callController(full bool, name string, args ...kl.Obj) kl.Obj {
 			kl.InstallKernelFast()
 		}
 		controller.ready = true
+	}
+	if _, ok := controller.pending[name]; ok {
+		link := kl.PrimFunc(kl.MakeSymbol("bf.link"))
+		forms := kl.ListToSlice(checked(kl.Call(vm, link, kl.MakeSymbol(name), kl.MakeNative(readDefinition, 1), kl.Nil)))
+		for _, form := range forms {
+			checked(kl.Eval(vm, form))
+		}
 	}
 	return checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol(name)), args...))
 }

@@ -56,3 +56,12 @@
 
 (define bf.skill-list-row
   Name Bytes Ellipsis -> (cn (bf.field Name 24) (bf.skill-label Bytes 99 Ellipsis)))
+
+\\ Read takes a definition out of the pending set before returning it.
+\\ Repeated references and recursive calls therefore terminate.
+(define bf.link
+  [] _ Acc -> Acc
+  [Head | Tail] Read Acc -> (bf.link Tail Read (bf.link Head Read Acc))
+  Name Read Acc ->
+    (let Form (Read Name)
+         (if (= Form []) Acc (bf.link Form Read [Form | Acc]))))

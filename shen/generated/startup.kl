@@ -1,18 +1,20 @@
-(defun bf.route (V5229) (cond ((and (cons? V5229) (= "skills" (hd V5229))) skills) ((and (cons? V5229) (or (= (hd V5229) "run") (or (= (hd V5229) "eval") (= (hd V5229) "repl")))) launch) ((and (cons? V5229) (= "impls" (hd V5229))) impls) ((and (cons? V5229) (= "use" (hd V5229))) use) ((and (cons? V5229) (= "env" (hd V5229))) env) ((and (cons? V5229) (= "install" (hd V5229))) install) ((and (cons? V5229) (= "build" (hd V5229))) build) ((and (cons? V5229) (= "bench" (hd V5229))) bench) (true matrix)))
+(defun bf.route (V5232) (cond ((and (cons? V5232) (= "skills" (hd V5232))) skills) ((and (cons? V5232) (or (= (hd V5232) "run") (or (= (hd V5232) "eval") (= (hd V5232) "repl")))) launch) ((and (cons? V5232) (= "impls" (hd V5232))) impls) ((and (cons? V5232) (= "use" (hd V5232))) use) ((and (cons? V5232) (= "env" (hd V5232))) env) ((and (cons? V5232) (= "install" (hd V5232))) install) ((and (cons? V5232) (= "build" (hd V5232))) build) ((and (cons? V5232) (= "bench" (hd V5232))) bench) (true matrix)))
 
-(defun bf.after-prefix (V5236 V5237) (cond ((= "" V5236) (cons V5237 ())) ((= "" V5237) ()) ((= (pos V5236 0) (pos V5237 0)) (bf.after-prefix (tlstr V5236) (tlstr V5237))) (true ())))
+(defun bf.after-prefix (V5239 V5240) (cond ((= "" V5239) (cons V5240 ())) ((= "" V5240) ()) ((= (pos V5239 0) (pos V5240 0)) (bf.after-prefix (tlstr V5239) (tlstr V5240))) (true ())))
 
-(defun bf.repeat (V5239 V5240) (cond ((<= V5240 0) "") (true (bf.chunks V5239 V5240 V5239 1))))
+(defun bf.repeat (V5242 V5243) (cond ((<= V5243 0) "") (true (bf.chunks V5242 V5243 V5242 1))))
 
-(defun bf.chunks (V5244 V5245 V5246 V5247) (cond ((= V5245 V5247) V5246) ((<= (* 2 V5247) V5245) (bf.chunks V5244 V5245 (cn V5246 V5246) (* 2 V5247))) (true (cn V5246 (bf.repeat V5244 (- V5245 V5247))))))
+(defun bf.chunks (V5247 V5248 V5249 V5250) (cond ((= V5248 V5250) V5249) ((<= (* 2 V5250) V5248) (bf.chunks V5247 V5248 (cn V5249 V5249) (* 2 V5250))) (true (cn V5249 (bf.repeat V5247 (- V5248 V5250))))))
 
-(defun bf.fill (V5248 V5249) (cond ((= "" V5248) (bf.repeat " " V5249)) ((<= V5249 0) "") (true (bf.fill (tlstr V5248) (- V5249 1)))))
+(defun bf.fill (V5251 V5252) (cond ((= "" V5251) (bf.repeat " " V5252)) ((<= V5252 0) "") (true (bf.fill (tlstr V5251) (- V5252 1)))))
 
-(defun bf.field (V5250 V5251) (cn V5250 (cn (bf.fill V5250 V5251) " ")))
+(defun bf.field (V5253 V5254) (cn V5253 (cn (bf.fill V5253 V5254) " ")))
 
-(defun bf.skill-header (V5254 V5255) (cond ((and (= "before" V5254) (= "---" V5255)) (cons "inside" ())) ((= "before" V5254) (cons "before" ())) ((and (= "inside" V5254) (= "---" V5255)) (cons "done" (cons "" ()))) ((= "inside" V5254) (let W5256 (bf.after-prefix "description:" V5255) (if (= () W5256) (cons "inside" ()) (cons "done" (cons (hd W5256) ()))))) (true (simple-error "partial function bf.skill-header"))))
+(defun bf.skill-header (V5257 V5258) (cond ((and (= "before" V5257) (= "---" V5258)) (cons "inside" ())) ((= "before" V5257) (cons "before" ())) ((and (= "inside" V5257) (= "---" V5258)) (cons "done" (cons "" ()))) ((= "inside" V5257) (let W5259 (bf.after-prefix "description:" V5258) (if (= () W5259) (cons "inside" ()) (cons "done" (cons (hd W5259) ()))))) (true (simple-error "partial function bf.skill-header"))))
 
-(defun bf.skill-label (V5267 V5268 V5269) (cond ((= () V5267) "") ((and (cons? V5267) (= () (tl V5267))) (hd V5267)) ((= 0 V5268) V5269) ((cons? V5267) (cn (hd V5267) (bf.skill-label (tl V5267) (- V5268 1) V5269))) (true (simple-error "partial function bf.skill-label"))))
+(defun bf.skill-label (V5270 V5271 V5272) (cond ((= () V5270) "") ((and (cons? V5270) (= () (tl V5270))) (hd V5270)) ((= 0 V5271) V5272) ((cons? V5270) (cn (hd V5270) (bf.skill-label (tl V5270) (- V5271 1) V5272))) (true (simple-error "partial function bf.skill-label"))))
 
-(defun bf.skill-list-row (V5270 V5271 V5272) (cn (bf.field V5270 24) (bf.skill-label V5271 99 V5272)))
+(defun bf.skill-list-row (V5273 V5274 V5275) (cn (bf.field V5273 24) (bf.skill-label V5274 99 V5275)))
+
+(defun bf.link (V5278 V5279 V5280) (cond ((= () V5278) V5280) ((cons? V5278) (bf.link (tl V5278) V5279 (bf.link (hd V5278) V5279 V5280))) (true (let W5281 (V5279 V5278) (if (= W5281 ()) V5280 (bf.link W5281 V5279 (cons W5281 V5280)))))))
 

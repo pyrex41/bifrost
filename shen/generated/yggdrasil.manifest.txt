@@ -22,6 +22,7 @@ fn=bf.field 2
 fn=bf.skill-header 2
 fn=bf.skill-label 3
 fn=bf.skill-list-row 3
+fn=bf.link 3
 fn=ygg.member 2
 fn=ygg.decoded 3
 fn=ygg.help 2
