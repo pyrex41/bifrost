@@ -30,4 +30,11 @@ grep -E '^artifact +PASS +PASS +PASS$' "$work/ok-deploy"
 for fault in missing single crash mismatch marker; do
   if FAULT=$fault "$@" >"$work/bad-deploy" 2>&1; then exit 1; fi
   grep -E '^artifact .*FAIL$' "$work/bad-deploy"
+  case "$fault" in
+    missing|single) expected='fewer than two buildable targets' ;;
+    crash) expected='artifact build/run failed: shen-jit(build/run-failed)' ;;
+    mismatch) expected='shaken artifacts DISAGREE: "SENTINEL" <- shen-scheme; "other" <- shen-jit' ;;
+    marker) expected='shaken artifacts agree but marker "SENTINEL" absent' ;;
+  esac
+  grep -F "artifact: $expected" "$work/bad-deploy"
 done

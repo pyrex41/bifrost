@@ -130,43 +130,28 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 }
 
 func deployVerdict(results map[string]*implResult, marker string) caseResult {
+	names := sortedKeys(results)
 	var rows []kl.Obj
-	var bad, names []string
 	norms := map[string]string{}
-	for _, name := range sortedKeys(results) {
+	for _, name := range names {
 		r := results[name]
+		state := controllerBool(r.Status == "PASS")
 		if r.Status == "SKIP" {
-			continue
+			state = kl.MakeSymbol("skipped")
+		} else {
+			norms[name] = r.Norm
 		}
-		names = append(names, name)
-		norms[name] = r.Norm
-		if r.Status != "PASS" {
-			bad = append(bad, fmt.Sprintf("%s(%s)", name, r.Norm))
-		}
-		rows = append(rows, listObjects([]kl.Obj{kl.MakeString(r.Norm), controllerBool(r.Status == "PASS"), controllerBool(strings.Contains(r.Norm, marker))}))
+		rows = append(rows, listObjects([]kl.Obj{kl.MakeString(r.Norm), state, controllerBool(strings.Contains(r.Norm, marker)), kl.MakeString(name)}))
 	}
-	res := caseResult{PerImpl: results, Verdict: "FAIL"}
-	switch kl.GetSymbol(shenCall("bf.deploy-policy", listObjects(rows))) {
-	case "failed":
-		res.Detail = "artifact build/run failed: " + strings.Join(bad, ", ")
-		return res
-	case "unavailable", "insufficient":
-		res.Detail = "fewer than two buildable targets"
-	case "mismatch":
-		res.Detail = "shaken artifacts DISAGREE: " + bucketDetail(norms)
-	case "absent":
-		res.Detail = fmt.Sprintf("shaken artifacts agree but marker %q absent", marker)
-	case "agree":
-		res.Verdict = "PASS"
-		res.Detail = fmt.Sprintf("shaken artifacts BYTE-IDENTICAL across %d targets (%s)", len(names), strings.Join(names, ", "))
-		return res
-	default:
-		panic("invalid deployment verdict")
+	fields := kl.ListToSlice(shenCall("bf.deploy-report", listObjects(rows), kl.MakeString(strconv.Quote(marker)), kl.MakeString(bucketDetail(norms))))
+	cells := stringList(fields[1])
+	if len(cells) != len(names) {
+		panic("missing deployment observations")
 	}
-	for _, n := range names {
-		results[n].Status = "FAIL"
+	for i, n := range names {
+		results[n].Status = cells[i]
 	}
-	return res
+	return caseResult{PerImpl: results, Verdict: kl.GetString(fields[0]), Detail: kl.GetString(fields[2])}
 }
 
 // yggdrasilRepoDir resolves the Yggdrasil repo (for tests/fib.shen etc.):

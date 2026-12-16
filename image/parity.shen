@@ -99,7 +99,9 @@
     (let Text (bf.text (buffer.string (process.output-bytes R)))
          [Text true (bf.includes (explode Marker) (explode Text))])
     where (process.success? R)
-  (:result.ok R) _ -> [(buffer.string (process.error-bytes R)) false false]
+  (:result.ok R) _ ->
+    (let Reason (buffer.string (process.error-bytes R))
+         [(if (= Reason "") "build/run-failed" Reason) false false])
   (:result.err E) _ -> [(make-string "~A" E) false false])
 
 (define bf.deploy-port
@@ -111,21 +113,18 @@
             [[cwd (value *bf-caller*)] [timeout 1200000] [stdout-limit 4194304] [stderr-limit 1048576]])
          (bf.deploy-result R (bf.get C "marker" ""))))
 
-(define bf.deploy-cell
-  _ [_ skipped _] -> "SKIP"
-  failed [_ true _] -> "PASS"
-  agree _ -> "PASS"
-  _ _ -> "FAIL")
+(define bf.deploy-row
+  W Ygg C Targets [Name _] ->
+    (append (bf.deploy-port W Ygg C (bf.target Name Targets)) [Name]))
 
 (define bf.deploy
   W Ports C ->
     (let Name (bf.get C "name" "")
          Ygg (bf.shaker)
-         Targets (bf.deploy-targets)
-         Rows (map (/. Port (bf.deploy-port W Ygg C (bf.target (hd Port) Targets))) Ports)
-         Active (bf.filter (/. Row (not (= skipped (hd (tl Row))))) Rows)
-         Policy (bf.deploy-policy Active)
-         Status (if (= Policy agree) "PASS" "FAIL")
-         Cells (map (bf.deploy-cell Policy) Rows)
-         Detail (if (= Policy agree) "" (make-string "deployment ~A ~A" Policy Rows))
-         [[Name (bf.size Name) Status Cells Detail] (map (fn hd) Rows)]))
+         Rows (map (bf.deploy-row W Ygg C (bf.deploy-targets)) Ports)
+         Active (bf.deploy-active Rows)
+         Names (map (/. R [(bf.deploy-name R) []]) Active)
+         Buckets (map (bf.bucket-text "") (bf.buckets Names Active))
+         Marker (json.stringify (bf.get C "marker" "") [])
+         Report (bf.deploy-report Rows Marker (bf.separate "; " Buckets))
+         [[Name (bf.size Name) | Report] (map (fn hd) Rows)]))

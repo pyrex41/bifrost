@@ -164,17 +164,50 @@
 (define bf.deploy-command
   Program Dir Target -> ["run" Program Dir "--target" Target])
 
-(define bf.deploy-policy
-  [] -> unavailable
-  Rows -> failed where (bf.deploy-failed Rows)
-  [_] -> insufficient
-  [[Text _ Found] | Rest] ->
-     (if (bf.same Text Rest) (if Found agree absent) mismatch))
+\\ Deployment rows contain output, success or skipped, marker presence and name.
+(define bf.deploy-active
+  [] -> []
+  [[_ skipped _ _] | Rest] -> (bf.deploy-active Rest)
+  [Row | Rest] -> [Row | (bf.deploy-active Rest)])
 
-(define bf.deploy-failed
-  [] -> false
-  [[_ false _] | _] -> true
-  [_ | Rows] -> (bf.deploy-failed Rows))
+(define bf.deploy-errors
+  [] -> []
+  [[Text false _ Name] | Rest] ->
+    [(bf.concat [Name "(" Text ")"]) | (bf.deploy-errors Rest)]
+  [_ | Rest] -> (bf.deploy-errors Rest))
+
+(define bf.deploy-policy
+  _ [_ | _] -> failed
+  [] _ -> insufficient
+  [_] _ -> insufficient
+  [[Text _ Found _] | Rest] _ ->
+    (if (bf.same Text Rest) (if Found agree absent) mismatch))
+
+(define bf.deploy-cell
+  _ [_ skipped _ _] -> "SKIP"
+  failed [_ true _ _] -> "PASS"
+  agree _ -> "PASS"
+  _ _ -> "FAIL")
+
+(define bf.deploy-name
+  [_ _ _ Name] -> Name)
+
+(define bf.deploy-note
+  failed _ Errors _ _ -> (cn "artifact build/run failed: " (bf.separate ", " Errors))
+  insufficient _ _ _ _ -> "fewer than two buildable targets"
+  mismatch _ _ _ Buckets -> (cn "shaken artifacts DISAGREE: " Buckets)
+  absent _ _ Marker _ -> (bf.concat ["shaken artifacts agree but marker " Marker " absent"])
+  agree Active _ _ _ ->
+    (bf.concat ["shaken artifacts BYTE-IDENTICAL across " (str (length Active))
+                " targets (" (bf.separate ", " (map (fn bf.deploy-name) Active)) ")"]))
+
+(define bf.deploy-report
+  Rows Marker Buckets ->
+    (let Active (bf.deploy-active Rows)
+         Errors (bf.deploy-errors Active)
+         Policy (bf.deploy-policy Active Errors)
+         [(if (= Policy agree) "PASS" "FAIL") (map (bf.deploy-cell Policy) Rows)
+          (bf.deploy-note Policy Active Errors Marker Buckets)]))
 
 \\ Both launchers provide one complete export per participating host.
 (define bf.parity-policy
