@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // A skill's Shen examples are checked, not trusted. Every fenced block tagged
@@ -161,54 +163,21 @@ const (
 // earlier files under (tc +), then the block's own file.
 // files[i] holds blocks[i]; the last is the block under check.
 func checkExpr(blocks []shenBlock, files []string) string {
-	q := func(f string) string { return `"` + strings.ReplaceAll(f, `\`, `/`) + `"` }
-	load := func(bl shenBlock, f string) string {
-		if bl.Untyped {
-			return "(do (tc -) (load " + q(f) + ") (tc +))"
-		}
-		return "(load " + q(f) + ")"
+	rows := make([]kl.Obj, len(blocks))
+	for i, b := range blocks {
+		rows[i] = listObjects([]kl.Obj{kl.MakeString(strings.ReplaceAll(files[i], `\`, "/")), controllerBool(b.Untyped)})
 	}
-	var b strings.Builder
-	b.WriteString("(do (tc +) ")
-	n := len(blocks) - 1
-	for i := 0; i < n; i++ {
-		b.WriteString(load(blocks[i], files[i]) + " ")
-	}
-	if blocks[n].Mode == "reject" {
-		fmt.Fprintf(&b, `(trap-error (do %s (output "~%%%s~%%")) (/. E (output "~%%%s ~A~%%" (error-to-string E)))))`, load(blocks[n], files[n]), markAccepted, markRejected)
-	} else {
-		fmt.Fprintf(&b, `%s (output "~%%%s~%%"))`, load(blocks[n], files[n]), markOK)
-	}
-	return b.String()
+	return kl.GetString(shenCall("bf.skill-check", listObjects(rows), kl.MakeString(blocks[len(blocks)-1].Mode)))
 }
 
-// judgeCheck reads a port's output for one program.
 func judgeCheck(mode, out string) (bool, string) {
-	if mode == "reject" {
-		i := strings.Index(out, markRejected)
-		if i < 0 {
-			if strings.Contains(out, markAccepted) {
-				return false, "accepted, but the block is marked <!-- reject -->"
-			}
-			return false, "an earlier block of the file did not load"
-		}
-		why := strings.TrimSpace(firstLine(out[i+len(markRejected):]))
-		if !strings.Contains(why, "type error") {
-			return false, "failed, but not with a type error: " + why
-		}
-		return true, ""
-	}
-	if !strings.Contains(out, markOK) {
-		return false, "did not load under (tc +)"
-	}
-	return true, ""
-}
-
-func firstLine(s string) string {
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		return s[:i]
-	}
-	return s
+	_, tail, rejected := strings.Cut(out, markRejected)
+	line, _, _ := strings.Cut(tail, "\n")
+	why := strings.TrimSpace(line)
+	reason := kl.GetString(shenCall("bf.skill-verdict", kl.MakeString(mode),
+		controllerBool(strings.Contains(out, markOK)), controllerBool(strings.Contains(out, markAccepted)),
+		controllerBool(rejected), controllerBool(strings.Contains(why, "type error")), kl.MakeString(why)))
+	return reason == "", reason
 }
 
 func cmdSkillsCheck(rest []string) int {
