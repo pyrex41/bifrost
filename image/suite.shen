@@ -86,7 +86,7 @@
 
 \\ Match filepath.Abs for launcher names while retaining symlinks.
 (define bf.clean-path
-  "/" -> "/"
+  Root -> Root where (= Root (fs.parent Root))
   Path -> (let Base (bf.clean-path (fs.parent Path))
                Leaf (fs.name Path)
                (cond ((= Leaf "..") (fs.parent Base))
