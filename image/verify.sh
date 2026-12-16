@@ -4,8 +4,8 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 image/build.sh "$work/a"
-image/build.sh "$work/b"
-cmp "$work/a/bifrost-image" "$work/b/bifrost-image"
+image/build.sh "$work/longer output directory"
+cmp "$work/a/bifrost-image" "$work/longer output directory/bifrost-image"
 image/build.sh "$work/open" --open
 for profile in a open; do
   run="$work/$profile/bifrost"

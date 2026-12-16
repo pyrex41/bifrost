@@ -47,3 +47,9 @@ make and a C compiler. It builds the 0.4.0 composer with Shen/JIT 0.19
 for the source position reader. The application still builds with 0.16.
 The other jobs fetch pinned binaries. Only the application and its runtime
 resources enter the archive.
+
+The closed builder also writes to a relative filename before moving the
+executable into the requested directory. An absolute output argument made
+the saved heap vary with the length of the output path. The image check
+compares short and long output paths, and the packaging job varies the
+temporary directory and host path together.

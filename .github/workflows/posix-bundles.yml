@@ -35,7 +35,8 @@ jobs:
         run: |
           scripts/build-posix-bundle.sh "$RUNNER_TEMP/bundle"
           ln -s "$(dirname "$BIFROST_SHEN_JIT")" "$RUNNER_TEMP/relocated jit"
-          BIFROST_SHEN_JIT="$RUNNER_TEMP/relocated jit/shen-jit" scripts/build-posix-bundle.sh "$RUNNER_TEMP/repeat"
+          mkdir "$RUNNER_TEMP/longer temporary output path"
+          TMPDIR="$RUNNER_TEMP/longer temporary output path" BIFROST_SHEN_JIT="$RUNNER_TEMP/relocated jit/shen-jit" scripts/build-posix-bundle.sh "$RUNNER_TEMP/repeat"
           unlink "$RUNNER_TEMP/relocated jit"
           cmp "$RUNNER_TEMP/bundle/"*.tar.gz "$RUNNER_TEMP/repeat/"*.tar.gz
           scripts/verify-posix-bundle.sh "$RUNNER_TEMP/bundle/"*.tar.gz
