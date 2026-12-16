@@ -14,6 +14,7 @@ fn=bf.route 1
 fn=bf.flag-name 1
 fn=bf.takes-value 2
 fn=bf.reorder 3
+fn=bf.concat 1
 fn=bf.skill-load 2
 fn=bf.skill-check-body 3
 fn=bf.skill-check 2

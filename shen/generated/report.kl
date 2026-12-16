@@ -1,18 +1,18 @@
-(defun bf.report.insert (V4241 V4242) (cond ((= () V4242) (cons V4241 ())) ((and (cons? V4242) (<= V4241 (hd V4242))) (cons V4241 V4242)) ((cons? V4242) (cons (hd V4242) (bf.report.insert V4241 (tl V4242)))) (true (simple-error "partial function bf.report.insert"))))
+(defun bf.report.insert (V4243 V4244) (cond ((= () V4244) (cons V4243 ())) ((and (cons? V4244) (<= V4243 (hd V4244))) (cons V4243 V4244)) ((cons? V4244) (cons (hd V4244) (bf.report.insert V4243 (tl V4244)))) (true (simple-error "partial function bf.report.insert"))))
 
-(defun bf.report.sort (V4243) (cond ((= () V4243) ()) ((cons? V4243) (bf.report.insert (hd V4243) (bf.report.sort (tl V4243)))) (true (simple-error "partial function bf.report.sort"))))
+(defun bf.report.sort (V4245) (cond ((= () V4245) ()) ((cons? V4245) (bf.report.insert (hd V4245) (bf.report.sort (tl V4245)))) (true (simple-error "partial function bf.report.sort"))))
 
-(defun bf.report.median (V4244) (cond ((= () V4244) 0) (true (bf.report.median-sorted (bf.report.sort V4244)))))
+(defun bf.report.median (V4246) (cond ((= () V4246) 0) (true (bf.report.median-sorted (bf.report.sort V4246)))))
 
-(defun bf.report.median-sorted (V4247) (cond ((and (cons? V4247) (= () (tl V4247))) (hd V4247)) ((and (cons? V4247) (and (cons? (tl V4247)) (= () (tl (tl V4247))))) (/ (+ (hd V4247) (hd (tl V4247))) 2)) ((cons? V4247) (bf.report.median-sorted (bf.report.drop-last (tl V4247)))) (true (simple-error "partial function bf.report.median-sorted"))))
+(defun bf.report.median-sorted (V4249) (cond ((and (cons? V4249) (= () (tl V4249))) (hd V4249)) ((and (cons? V4249) (and (cons? (tl V4249)) (= () (tl (tl V4249))))) (/ (+ (hd V4249) (hd (tl V4249))) 2)) ((cons? V4249) (bf.report.median-sorted (bf.report.drop-last (tl V4249)))) (true (simple-error "partial function bf.report.median-sorted"))))
 
-(defun bf.report.drop-last (V4250) (cond ((and (cons? V4250) (= () (tl V4250))) ()) ((cons? V4250) (cons (hd V4250) (bf.report.drop-last (tl V4250)))) (true (simple-error "partial function bf.report.drop-last"))))
+(defun bf.report.drop-last (V4252) (cond ((and (cons? V4252) (= () (tl V4252))) ()) ((cons? V4252) (cons (hd V4252) (bf.report.drop-last (tl V4252)))) (true (simple-error "partial function bf.report.drop-last"))))
 
-(defun bf.report.minmax (V4251) (cond ((= () V4251) (cons 0 (cons 0 ()))) ((cons? V4251) (bf.report.minmax-h (hd V4251) (hd V4251) (tl V4251))) (true (simple-error "partial function bf.report.minmax"))))
+(defun bf.report.minmax (V4253) (cond ((= () V4253) (cons 0 (cons 0 ()))) ((cons? V4253) (bf.report.minmax-h (hd V4253) (hd V4253) (tl V4253))) (true (simple-error "partial function bf.report.minmax"))))
 
-(defun bf.report.minmax-h (V4252 V4253 V4254) (cond ((= () V4254) (cons V4252 (cons V4253 ()))) ((cons? V4254) (bf.report.minmax-h (if (< (hd V4254) V4252) (hd V4254) V4252) (if (> (hd V4254) V4253) (hd V4254) V4253) (tl V4254))) (true (simple-error "partial function bf.report.minmax-h"))))
+(defun bf.report.minmax-h (V4254 V4255 V4256) (cond ((= () V4256) (cons V4254 (cons V4255 ()))) ((cons? V4256) (bf.report.minmax-h (if (< (hd V4256) V4254) (hd V4256) V4254) (if (> (hd V4256) V4255) (hd V4256) V4255) (tl V4256))) (true (simple-error "partial function bf.report.minmax-h"))))
 
-(defun bf.report.stats (V4255) (cons (bf.report.median V4255) (bf.report.minmax V4255)))
+(defun bf.report.stats (V4257) (cons (bf.report.median V4257) (bf.report.minmax V4257)))
 
-(defun bf.report.ratio (V4256 V4257) (if (= V4257 0) 0 (/ V4256 V4257)))
+(defun bf.report.ratio (V4258 V4259) (if (= V4259 0) 0 (/ V4258 V4259)))
 

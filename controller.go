@@ -1,7 +1,6 @@
 package main
 
 import (
-	"embed"
 	"fmt"
 	"io/fs"
 	"strings"
@@ -13,9 +12,6 @@ import (
 // Only trusted build products are evaluated. CLI arguments and child output
 // cross the VM boundary as typed values, never as executable source.
 //
-//go:embed shen/generated/*.kl
-var controllerImage embed.FS
-
 // Shen/Go's symbol table is global. Serialize entry even when several
 // workers finish simultaneously.
 var controller struct {
@@ -46,8 +42,11 @@ func shenCall(name string, args ...kl.Obj) kl.Obj {
 				checked(kl.Eval(vm, form))
 			}
 		}
-		kl.InstallKernelFast()
-		checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol("shen.initialise"))))
+		if referenceKernel {
+			checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol("shen.initialise"))))
+		} else {
+			kl.InstallKernelFast()
+		}
 		controller.ready = true
 	}
 	return checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol(name)), args...))

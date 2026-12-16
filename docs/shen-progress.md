@@ -82,3 +82,25 @@ v1.9.0. This intermediate migration increased native code and binary size.
 Bifrost pays a visible cost even on short commands that initialize the VM.
 The matrix comparison alone would miss it. Yggdrasil retains its full
 kernel for dynamic evaluation. Further reductions remain open.
+
+## Removing duplicate kernel initialization
+
+The controller uses a small set of list operations supplied by Shen/Go's
+`InstallKernelFast`. The release embeds only application KLambda. It no
+longer loads a kernel and replaces these definitions immediately afterward.
+The runtime still contains native list operations. It is not a zero-cost
+or pure Shen runtime. The skill expression builder joins strings with
+`cn`, avoiding the kernel's `@s` dependency.
+
+`shen/verify.sh` builds the release and two reference executables. With
+`-tags referencekernel` the controller instead runs the actual kernel
+initialization and leaves the original Shen list functions in place.
+Both the 20,435-byte slice and the 337,753-byte full kernel produced
+identical JIT matrix reports to the release. The stripped arm64 macOS
+release measured 4,572,098 bytes versus 4,505,250 for the slice with
+Shen list functions. In two alternating local process-launch trials,
+the reference took 8.8 and 13.7 ms median for `-list`, versus 5.8 and
+9.4 ms with the existing native functions. The first trial used 40
+iterations and the second 20. These figures include launch overhead
+and varied substantially with host load. There is no demonstrated
+startup gain over the earlier release that used both implementations.
