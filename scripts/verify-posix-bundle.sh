@@ -14,4 +14,22 @@ unset BIFROST_ADAPTERS BIFROST_SHEN_JIT YGGDRASIL_HOST COMPOSE
 grep -F int-mul list
 "$bundle/bifrost" skills list >skills.txt
 test -s skills.txt
+# Move only the new executable. Neither PATH nor sibling files should
+# be necessary for the built-in commands. Test from a separate caller.
+mkdir "one file" "caller café" "private space"
+mv "$bundle/bifrost-single" "one file/renamed"
+export TMPDIR="$tmp/private space"
+(
+  cd "caller café"
+  exe="$tmp/one file/renamed"
+  PATH="" "$exe" --list >actual
+  cmp ../list actual
+  PATH="" "$exe" skills list >actual
+  cmp ../skills.txt actual
+  rc=0
+  PATH="" "$exe" eval >log 2>&1 || rc=$?
+  test "$rc" = 2
+  grep 'need -e EXPR' log
+)
+test -z "$(ls -A "$TMPDIR")"
 printf 'verified %s\n' "$archive"

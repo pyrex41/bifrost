@@ -33,6 +33,10 @@ jobs:
           echo "COMPOSE=$RUNNER_TEMP/tools/compose/shen-compose" >>"$GITHUB_ENV"
       - name: Compare independent builds and exercise extracted archive
         run: |
+          git init -q "$RUNNER_TEMP/shaker"
+          git -C "$RUNNER_TEMP/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          git -C "$RUNNER_TEMP/shaker" checkout --detach FETCH_HEAD
+          export YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
           scripts/build-posix-bundle.sh "$RUNNER_TEMP/bundle"
           ln -s "$(dirname "$BIFROST_SHEN_JIT")" "$RUNNER_TEMP/relocated jit"
           mkdir "$RUNNER_TEMP/longer temporary output path"
@@ -55,15 +59,24 @@ jobs:
           grep -E '^recursion-fib-file +PASS +PASS +PASS$' matrix
           grep -E '^bigint-2pow53-plus-1 +DVRG +DVRG +DIVERGE$' matrix
           if ./bifrost-posix-*/bifrost --qualify --impls shen-jit --only int-mul; then exit 1; fi
+          YGGDRASIL_HOST="$BIFROST_SHEN_JIT" shaker/scripts/build-posix-bundle.sh ygg-bundle
+          tar -xzf ygg-bundle/*.tar.gz
+          mkdir pair
+          cp bifrost-posix-*/bifrost-single pair/bifrost
+          cp yggdrasil-posix-*/yggdrasil-single pair/yggdrasil
+          cd pair
+          ./bifrost --qualify --impls shen-jit,shen-go --only int-mul,recursion-fib-file,bigint-2pow53-plus-1 >single
+          cmp ../matrix single
+          export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil"
+          ./bifrost --qualify --impls shen-jit,shen-go --heavy --only yggdrasil-shake-parity >parity
+          grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' parity
+          if BIFROST_YGGDRASIL_DIR="$PWD/missing" ./bifrost --qualify --impls shen-jit,shen-go --heavy --only yggdrasil-shake-parity; then exit 1; fi
       - name: Independently execute both emitted kernels and applications in Swift
         if: matrix.target == 'macos-arm64'
         timeout-minutes: 10
         run: |
           set -euo pipefail
           export YGGDRASIL_HOST="$BIFROST_SHEN_JIT"
-          git init -q "$RUNNER_TEMP/shaker"
-          git -C "$RUNNER_TEMP/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
-          git -C "$RUNNER_TEMP/shaker" checkout --detach FETCH_HEAD
           "$RUNNER_TEMP/shaker/scripts/build-image.sh" "$RUNNER_TEMP/ygg-image"
           port="$RUNNER_TEMP/swift-port"
           git init -q "$port"

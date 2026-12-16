@@ -19,7 +19,25 @@ the extracted launcher and uploads the archive and checksums together.
 The targets are Ubuntu 24.04 and macOS 15, each on x86-64 and arm64. A matching
 checksum confirms file integrity when obtained from a trusted build.
 Packaging needs Python 3 and shasum. Running the image needs neither.
-Extract the entire directory and keep its files together.
+The archive offers two ways to run the same Shen application.
+
+* Copy `bifrost-single` alone, optionally renaming it to `bifrost`. A closed
+  Shen/JIT launcher restores the image, adapters and resources to a fresh
+  private directory for each call. It passes the original arguments,
+  working directory and standard streams to the image. It removes the
+  private tree after normal completion or a reported application error.
+* Keep the directory together and use `./bifrost` to avoid unpacking the
+  image on each launch.
+
+The single-file path needs an absolute, writable, executable TMPDIR
+(default /tmp) with enough free space for the application and its working
+files. An abrupt termination or machine failure can leave a private
+`shen-app-*` directory. The CLI and external tool requirements match the
+directory image. Preserve the accompanying licenses when redistributing.
+The packaging tool accepts only trusted build trees. It loads their native
+adapters and captures every ordinary file, with a 32 MiB limit per file.
+The composition layer in `compose/layers/pack` selects executable files and
+supplies the application's native entry arguments.
 
 The builder invokes the pinned host through a relative directory link in
 its private workspace. This keeps the installation path out of the saved
@@ -53,3 +71,12 @@ executable into the requested directory. An absolute output argument made
 the saved heap vary with the length of the output path. The image check
 compares short and long output paths, and the packaging job varies the
 temporary directory and host path together.
+
+The package build reads the shared Shen packer and the default shake
+fixture from the Git commit in `shen/yggdrasil.rev`. For offline builds
+set `YGGDRASIL_DIR` to a local Git repository containing that commit,
+and set `COMPOSE` to the pinned composer. Without an explicit repository
+the build tries the sibling checkout and then fetches the pinned commit.
+The fixture is used only if the default sibling file is absent and no
+`BIFROST_YGGDRASIL_DIR` is configured. Set `BIFROST_YGGDRASIL_BIN` to
+the absolute path of the standalone Yggdrasil for shake parity.

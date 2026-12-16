@@ -61,6 +61,16 @@
   [Kernel Manifest Report Users] ->
     [Kernel Manifest Report (map (fn bf.user-code) Users)])
 
+(define bf.parity-file
+  Root Source ->
+    (let File (bf.resolve Root Source "")
+         Bundled (fs.join (fs.parent (value *bf-self*)) Source)
+         (if (and (= Source "tests/fib.shen")
+                  (= (bf.environment "BIFROST_YGGDRASIL_DIR" "") "")
+                  (= (:result.ok false) (fs.exists? File))
+                  (= (:result.ok true) (fs.exists? Bundled)))
+             Bundled File)))
+
 (define bf.parity
   Work Ports C ->
     (let Caller (value *bf-caller*)
@@ -68,7 +78,7 @@
          Ygg (bf.shaker)
          Source (bf.parity-source (json.parse (bf.get C "shake_files" "[c#34;tests/fib.shenc#34;]") []))
          File (if (= Source "") (simple-error "shake_files requires one entry point")
-                                (bf.resolve Root Source ""))
+                                (bf.parity-file Root Source))
          Builds (map (bf.repeat-build Work Ygg File) Ports)
          Name (bf.get C "name" "")
          Same (= agree (bf.parity-policy Builds))
