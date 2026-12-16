@@ -52,6 +52,7 @@ fi
 # Shen/JIT records module search roots in the saved heap. Invoke it
 # through a stable relative name without changing the installed tree.
 if [ "$platform" = windows ]; then
+  "${COMPOSE:-shen-compose}" --config compose/windows.shen --output "$work"
   (cd "$work" && "$jit" build bifrost.shenmod "$@" -o bifrost-image.exe)
   mv "$work/bifrost-image.exe" "$dest/"
   cp image/bifrost.ps1 "$dest/"

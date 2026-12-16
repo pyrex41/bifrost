@@ -62,3 +62,11 @@ checks that only sys.kl differs among the sixteen launcher inputs.
 Both launchers must accept the stock pair and reject the mixed pair.
 A fresh VM then executes each export, checking different results with
 identical user code. See `image/verify-kernel.sh` for the full procedure.
+
+The Windows image also applies `compose/windows.shen`. It replaces the
+POSIX shell lookup for the LuaRocks fallback with a search for shen.exe
+in absolute drive-rooted PATH directories. The shared Shen port and
+kernel probes run before accepting the executable. For a UNC share,
+quoted PATH component or script launcher, use the explicit adapter
+setting or the standard executable. The Windows workflow tests a native
+fixture in a Unicode directory, the win32 override and two rejected probes.

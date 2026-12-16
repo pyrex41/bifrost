@@ -86,12 +86,15 @@
               [[cwd (value *bf-caller*)] [timeout 15000] [stdout-limit 65536] [stderr-limit 65536]])
          (bf.text (buffer.string (process.output-bytes (bf.success R))))))
 
+(define bf.lua-candidate
+  _ "" -> ""
+  Config Path -> (if (and (= "shen-lua" (bf.probe-text Path ["-e" "(port)"])) (bf.current Config Path))
+                     Path ""))
+
 (define bf.lua-path
   Config Command ->
     (let Path (bf.probe-text "sh" ["-c" "command -v c#34;$1c#34;" "sh" Command])
-         (if (and (not (= Path "")) (and (= (pos Path 0) "/")
-              (and (= "shen-lua" (bf.probe-text Path ["-e" "(port)"])) (bf.current Config Path))))
-             Path "")))
+         (if (and (not (= Path "")) (= (pos Path 0) "/")) (bf.lua-candidate Config Path) "")))
 
 (define bf.registry-base
   -> (let Caller (value *bf-caller*)

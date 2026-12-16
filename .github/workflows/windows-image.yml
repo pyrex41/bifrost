@@ -114,3 +114,36 @@ jobs:
           & "$root/bifrost.ps1" --qualify --impls shen-jit --only int-mul 2>single
           if ($LASTEXITCODE -eq 0) { throw 'one port accepted' }
           exit 0
+      - name: Check native LuaRocks fallback and win32 overrides
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'application with spaces'
+          Set-Location "$env:RUNNER_TEMP/caller café"
+          @'
+          package main
+          import ("fmt"; "os")
+          func main() {
+            switch os.Args[2] {
+            case "(port)": fmt.Println(os.Getenv("FIXTURE_PORT"))
+            case "(version)": fmt.Println(os.Getenv("FIXTURE_VERSION"))
+            default: fmt.Println(42)
+            }
+          }
+          '@ | Set-Content -Encoding utf8NoBOM fixture.go
+          go build -o shen.exe fixture.go
+          if ($LASTEXITCODE) { throw 'build fixture' }
+          '{"shen-lua":{"kernel":"0","os_overrides":{"win32":{"kernel":"43.7"}},"eval":["{bin}","-e","{expr}"]}}' | Set-Content -Encoding utf8NoBOM adapters.json
+          $env:PATH = "$PWD;$env:PATH"
+          $env:FIXTURE_PORT = 'shen-lua'
+          $env:FIXTURE_VERSION = '43.7'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' >answer
+          if ($LASTEXITCODE -ne 0 -or (Get-Content answer -Raw).Trim() -ne '42') { throw 'failed native lookup' }
+          $env:FIXTURE_PORT = 'shen-go'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
+          if ($LASTEXITCODE -eq 0) { throw 'wrong port accepted' }
+          $env:FIXTURE_PORT = 'shen-lua'
+          $env:FIXTURE_VERSION = '42'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
+          if ($LASTEXITCODE -eq 0) { throw 'wrong kernel accepted' }
+          exit 0
