@@ -36,7 +36,7 @@ jobs:
         with:
           pattern: bifrost-posix-*
           path: ${{ runner.temp }}/qualified
-      - name: Verify all three Shen bundles before publication
+      - name: Verify all four Shen bundles before publication
         run: sh scripts/stage-posix.sh "$RUNNER_TEMP/qualified"
       - uses: goreleaser/goreleaser-action@v6
         with:

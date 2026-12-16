@@ -10,10 +10,10 @@ cleanup_stage() {
   fi
 }
 trap cleanup_stage EXIT HUP INT TERM
-for target in linux-x86_64 linux-arm64 macos-arm64; do
+for target in linux-x86_64 linux-arm64 macos-arm64 macos-x86_64; do
   dir="$src/bifrost-posix-$target"
   case "$target" in
-    macos-arm64) archive=bifrost-posix-darwin-arm64.tar.gz ;;
+    macos-*) archive=bifrost-posix-darwin-${target#macos-}.tar.gz ;;
     *) archive=bifrost-posix-$target.tar.gz ;;
   esac
   test -s "$dir/$archive"
