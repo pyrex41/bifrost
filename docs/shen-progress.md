@@ -2,10 +2,22 @@
 
 The build uses Go 1.27 and Shen/Go v1.9.0. Source installs embed a checked-in
 Yggdrasil slice. End users do not need a bootstrap host or composer.
-Set YGGDRASIL_HOST to the absolute Shen/JIT 0.16 executable and run
-`shen/build.sh --write` after changing controller sources. Run
-`shen/verify.sh` to compare full and sliced builds. The empty control.kl
-is the bootstrap loader after static loads are resolved.
+Controller regeneration starts from the Yggdrasil revision in
+`shen/yggdrasil.rev`. With COMPOSE and YGGDRASIL_HOST set to absolute
+paths for shen-compose 0.4.0 and Shen/JIT 0.16, run
+
+```sh
+seed=$(mktemp -d)/yggdrasil
+shen/bootstrap.sh "$seed"
+YGGDRASIL_BIN="$seed" shen/build.sh --check
+```
+
+The first command after setup fetches pinned sources. Keep the resulting
+seed for offline regeneration. Use --write after changing controller
+sources. A clean regeneration with Go blocked and no prior controller
+KLambda produced identical files on macOS arm64. The separate
+`shen/verify.sh` check uses Go to compare full and sliced builds.
+The empty control.kl is the bootstrap loader after static loads are resolved.
 
 Shen controls command selection, flag ordering, line filtering, verdicts,
 adapter and installer decisions, statistics and lexical binding comparison.

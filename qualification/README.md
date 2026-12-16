@@ -36,10 +36,16 @@ The Wasm launcher's tsx must be on PATH.
 ```sh
 export BIFROST_SHEN_GO="$(mktemp -d)/shen-go"
 go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
-go test -tags joint -count=1 -v -run '^TestSavedImageParity$' .
+go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|ControllerBootstrap)$' .
 ```
 
-The test requires four distinct external launchers, the embedded worker
+TestControllerBootstrap compares the saved image and external JIT exports
+of the actual Bifrost controller. For additional parity hosts set
+BIFROST_EXTRA_HOSTS to space-separated environment variable names, each
+holding an absolute launcher path. For example, BIFROST_SHEN_JULIA in
+this list enables the longer Julia export budget.
+
+TestSavedImageParity requires four distinct external launchers, the embedded worker
 and a separately built Go-free Yggdrasil image. Each produces full and
 sliced Fibonacci artifacts. Within each mode the kernels and both
 manifests must match byte for byte. Bifrost compares the user code with

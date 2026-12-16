@@ -25,10 +25,15 @@ func TestSavedImageParity(t *testing.T) {
 	}
 	run := func(dir string, bin string, args ...string) string {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 310*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 610*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Dir = dir
+		for i, arg := range args {
+			if arg == "--host" && i+1 < len(args) && args[i+1] == os.Getenv("BIFROST_SHEN_JULIA") {
+				cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
+			}
+		}
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("%s %q: %v\n%s", bin, args, err, out)
@@ -111,6 +116,63 @@ func TestSavedImageParity(t *testing.T) {
 				t.Fatalf("%s execution: %q", label, got)
 			}
 			t.Logf("%s verified", label)
+		}
+	}
+}
+
+// The bare saved shaker and the external JIT allocate different bound
+// names. Compare the generated controller with both before executing it.
+func TestControllerBootstrap(t *testing.T) {
+	root := t.TempDir()
+	sources, err := filepath.Glob("shen/*.shen")
+	if err != nil || len(sources) == 0 {
+		t.Fatalf("sources: %v", err)
+	}
+	read := func(path string) string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for _, src := range sources {
+		if err := os.WriteFile(filepath.Join(root, filepath.Base(src)), []byte(read(src)), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []string{"bare", "external"} {
+		dest := filepath.Join(root, mode)
+		if err := os.Mkdir(dest, 0700); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"shake", "control.shen", dest}
+		bin := os.Getenv("BIFROST_YGGDRASIL_IMAGE")
+		if mode == "external" {
+			bin = os.Getenv("BIFROST_YGGDRASIL_BIN")
+			args = append(args, "--host", os.Getenv("BIFROST_SHEN_JIT"))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Dir = root
+		output, err := cmd.CombinedOutput()
+		cancel()
+		if err != nil {
+			t.Fatalf("%s: %v %.512s", mode, err, output)
+		}
+		for _, name := range []string{"kernel.kl", "yggdrasil.manifest.txt", "control.kl"} {
+			if read(filepath.Join(dest, name)) != read(filepath.Join("shen/generated", name)) {
+				t.Fatalf("%s changed %s", mode, name)
+			}
+		}
+		for _, src := range sources {
+			name := strings.TrimSuffix(filepath.Base(src), ".shen") + ".kl"
+			if name == "control.kl" {
+				continue
+			}
+			have, want := read(filepath.Join(dest, name)), read(filepath.Join("shen/generated", name))
+			if have == "" || want == "" || normalizedKL(have) != normalizedKL(want) {
+				t.Fatalf("%s changed scope or code in %s", mode, name)
+			}
 		}
 	}
 }

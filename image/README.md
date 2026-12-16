@@ -62,7 +62,9 @@ port must pass a kernel and identity probe before any case runs.
 Shen/Joy supports the bounded benchmark and cannot be selected as a
 general-purpose Shen evaluator. A null version command uses the adapter's
 eval template and (version). Each ordinary child has a 60 second deadline.
-A parity export has 300 seconds. Use the process-enabled Yggdrasil image
+A parity export has 300 seconds. Julia gets 600 seconds and sets
+YGGDRASIL_LONG_HOST=1 for the worker because compilation exceeded the
+standard deadline on macOS arm64. Use the process-enabled Yggdrasil image
 or the default CLI for external exports. Lua uses a positional driver.
 
 ## Yggdrasil parity

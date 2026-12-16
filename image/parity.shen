@@ -40,8 +40,11 @@
          Prefix (bf.get Adapter "launcher" [])
          Host (bf.separate " " (append Prefix [Bin]))
          Style (if (= Name "shen-lua") ["--eval-style" "positional"] [])
+         Limits (if (= Name "shen-julia")
+                    [[timeout 600000] [environment [["YGGDRASIL_LONG_HOST" "1"]]]]
+                    [[timeout 300000]])
          R (process.run Ygg ["shake" File Dir "--host" Host | Style] (buffer.new 0)
-              [[timeout 300000] [stdout-limit 1048576] [stderr-limit 1048576]])
+              [[stdout-limit 1048576] [stderr-limit 1048576] | Limits])
          Ok (bf.export-ok R Name)
          (bf.artifacts Dir)))
 

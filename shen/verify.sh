@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export BIFROST_SHEN_JIT="${YGGDRASIL_HOST:?}"
+if [ -z "${YGGDRASIL_BIN:-}" ]; then
+  shen/bootstrap.sh "$work/shaker"
+  export YGGDRASIL_BIN="$work/shaker"
+fi
 shen/build.sh --check
 mkdir "$work/full"
 shen/build.sh --full "$work/full"
