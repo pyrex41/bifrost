@@ -37,34 +37,12 @@
                        (bf.concat ["path:" Dir "#toolchain"])
                        (bf.usage (cn "env: no port flake at " Dir)))))
 
-(define bf.build-options
-  ["--target" T | Xs] _ Mode Args -> (bf.build-options Xs T Mode Args)
-  [(@s "--target=" T) | Xs] _ Mode Args -> (bf.build-options Xs T Mode Args)
-  ["--run" | Xs] T _ Args -> (bf.build-options Xs T "run" Args)
-  [(@s "-" X) | _] _ _ _ -> (bf.usage (cn "build: invalid flag -" X))
-  [X | Xs] T Mode Args -> (bf.build-options Xs T Mode [X | Args])
-  [] T Mode [Out File] -> (bf.foreground [(bf.shaker) Mode File Out "--target" T]) where (not (= T ""))
-  _ _ _ _ -> (bf.usage "build FILE OUTDIR --target T [--run]"))
-
 (define bf.shaker
   -> (let Caller (value *bf-caller*)
           Root (bf.resolve Caller (bf.environment "BIFROST_YGGDRASIL_DIR" "../yggdrasil") "")
           Paths (append (fs.getenv "BIFROST_YGGDRASIL_BIN") (fs.getenv "YGGDRASIL_BIN"))
           Ygg (bf.find-path Caller (append Paths [(fs.join Root ".bin/yggdrasil") (fs.join Root "yggdrasil")]))
           (if (= Ygg "") "yggdrasil" Ygg)))
-
-(define bf.port-options
-  [(@s "--method=" M) | Xs] _ G R F N -> (bf.port-options Xs M G R F N)
-  [(@s "--git=" G) | Xs] M _ R F N -> (bf.port-options Xs M G R F N)
-  [(@s "--ref=" R) | Xs] M G _ F N -> (bf.port-options Xs M G R F N)
-  ["--method" M | Xs] _ G R F N -> (bf.port-options Xs M G R F N)
-  ["--git" G | Xs] M _ R F N -> (bf.port-options Xs M G R F N)
-  ["--ref" R | Xs] M G _ F N -> (bf.port-options Xs M G R F N)
-  ["--force" | Xs] M G R _ N -> (bf.port-options Xs M G R true N)
-  [(@s "-" X) | _] _ _ _ _ _ -> (bf.usage (cn "install: invalid option -" X))
-  [Name | Xs] M G R F "" -> (bf.port-options Xs M G R F Name)
-  [] M G R F Name -> (bf.install-port Name M G R F) where (not (= Name ""))
-  _ _ _ _ _ _ -> (bf.usage "install: need an impl name"))
 
 (define bf.install-port
   Name Method Git Ref Force ->

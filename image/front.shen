@@ -1,17 +1,9 @@
 (define bf.dispatch
-  bench [_ | Args] W -> (bf.bench-options Args W "10" "500" "500ms" "" false)
-  install [_ | Args] _ -> (bf.port-options Args "" "" "" false "")
-  build [_ | Args] _ -> (bf.build-options Args "" "build" [])
+  bench [_ | Args] W -> (bf.bench-options W (bf.image-flags "bench" Args))
   env [_ | Args] _ -> (bf.env-options Args (bf.environment "BIFROST_PORTS_ROOT" "") [])
   skills ["skills" | Rest] W -> (bf.skills Rest W)
-  launch [Verb | Rest] W -> (bf.launch-options Verb Rest "" "" false [])
-  use ["use" "--project" Name] _ -> (bf.pin Name (bf.project))
-  use ["use" Name "--project"] _ -> (bf.pin Name (bf.project))
-  use ["use" Name] _ -> (bf.pin Name (bf.global))
-  use _ _ -> (bf.usage "use: need an impl name")
-  impls ["impls"] _ -> (bf.impls false)
-  impls ["impls" "--versions"] _ -> (bf.impls true)
-  impls _ _ -> (bf.usage "impls: expected --versions")
+  Action [Verb | Args] _ -> (bf.dispatch-options Verb (bf.image-flags Verb Args))
+    where (element? Action [launch install build use impls])
   matrix Args W -> (bf.options Args W ["shen-scheme" "shen-jit"] [] matrix false)
   _ [Verb | _] _ -> (bf.usage (cn "unsupported image command " Verb)))
 
@@ -62,17 +54,32 @@
           Names (bf.adapter-names)
           (map (bf.discover Base) Names)))
 
-(define bf.launch-options
-  V ["--impl" Name | Xs] _ E R Files -> (bf.launch-options V Xs Name E R Files)
-  V [(@s "--impl=" Name) | Xs] _ E R Files -> (bf.launch-options V Xs Name E R Files)
-  V ["--raw" | Xs] I E _ Files -> (bf.launch-options V Xs I E true Files)
-  "eval" [Flag Expr | Xs] I _ R Files -> (bf.launch-options "eval" Xs I Expr R Files)
-    where (element? Flag ["-e" "--expr" "-expr" "--e"])
-  "eval" [(@s "--expr=" Expr) | Xs] I _ R Files -> (bf.launch-options "eval" Xs I Expr R Files)
-  V ["--" | Xs] I E R Files -> (bf.launch V I E R (append (reverse Files) Xs))
-  _ [(@s "-" Bad) | _] _ _ _ _ -> (bf.usage (cn "unknown option -" Bad))
-  V [X | Xs] I E R Files -> (bf.launch-options V Xs I E R [X | Files])
-  V [] I E R Files -> (bf.launch V I E R (reverse Files)))
+(define bf.image-flags
+  Verb Args -> (bf.require-flags (bf.parse-options (cn "bifrost " Verb) Args ["--"])))
+
+(define bf.require-flags
+  ["ok" Options Files] -> [Options Files]
+  ["error" Message] -> (do (pr Message (sterror)) (bf.stop 2))
+  ["quote" Before Value After] ->
+    (do (pr (bf.concat [Before (json.stringify Value []) After]) (sterror)) (bf.stop 2)))
+
+(define bf.enabled
+  Key Options -> (= "true" (bf.option Key Options)))
+
+(define bf.dispatch-options
+  "use" [O [Name]] -> (bf.pin Name (if (bf.enabled "project" O) (bf.project) (bf.global)))
+  "use" _ -> (bf.usage "use: need an impl name")
+  "impls" [O []] -> (bf.impls (bf.enabled "versions" O))
+  "impls" _ -> (bf.usage "impls: expected --versions")
+  "install" [O [Name]] ->
+    (bf.install-port Name (bf.option "method" O) (bf.option "git" O) (bf.option "ref" O)
+                     (bf.enabled "force" O)) where (not (= Name ""))
+  "install" _ -> (bf.usage "install: need an impl name")
+  "build" [O [File Out]] ->
+    (bf.foreground [(bf.shaker) (if (bf.enabled "run" O) "run" "build") File Out
+                    "--target" (bf.option "target" O)]) where (not (= "" (bf.option "target" O)))
+  "build" _ -> (bf.usage "build FILE OUTDIR --target T [--run]")
+  V [O Files] -> (bf.launch V (bf.option "impl" O) (bf.option "expr" O) (bf.enabled "raw" O) Files))
 
 (define bf.launch
   "run" _ _ _ [] -> (bf.usage "run: need a .shen file")

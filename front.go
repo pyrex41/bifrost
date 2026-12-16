@@ -106,31 +106,28 @@ func probeKernelVersion(impl Impl) string {
 
 // cmdLaunch implements run / eval / repl.
 func cmdLaunch(verb string, rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost " + verb)
-	impl := fs.String("impl", "", "port to use (overrides pin/default)")
-	raw := fs.Bool("raw", false, "print launcher output verbatim (skip normalisation)")
-	var expr string
-	var file string
-	if verb == "eval" {
-		fs.StringVar(&expr, "e", "", "expression to evaluate")
-		fs.StringVar(&expr, "expr", "", "expression to evaluate")
-	}
-	if err := fs.Parse(reorderArgs(rest, "impl", "e", "expr")); err != nil {
+	options, positional, parsed := commandFlags("bifrost "+verb, rest)
+	if !parsed {
 		return 2
 	}
+	impl := options["impl"]
+	raw := options["raw"] == "true"
+	var file string
+	expr := options["expr"]
+
 	if verb == "run" {
-		if fs.NArg() < 1 {
+		if len(positional) < 1 {
 			fmt.Fprintln(os.Stderr, "bifrost run: need a .shen file")
 			return 2
 		}
-		file = fs.Arg(0)
+		file = positional[0]
 	}
 	if verb == "eval" && expr == "" {
 		fmt.Fprintln(os.Stderr, "bifrost eval: need -e EXPR")
 		return 2
 	}
 
-	name, source := resolveActiveImpl(a, *impl)
+	name, source := resolveActiveImpl(a, impl)
 	if name == "" {
 		fmt.Fprintln(os.Stderr, "bifrost: no impl available; enter a port's Nix environment with `bifrost env <impl> -- bifrost <command>`")
 		return 2
@@ -174,7 +171,7 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	}
 	r := runInvocation(buildArgv(im, c, ""), timeoutDefault, false, "")
 	out := r.Out
-	if !*raw {
+	if !raw {
 		out = normalize(r.Out, nil)
 	}
 	if out != "" && !strings.HasSuffix(out, "\n") {
@@ -193,11 +190,12 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 
 // cmdImpls lists every known port: availability, kernel version, status, active.
 func cmdImpls(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost impls")
-	versions := fs.Bool("versions", false, "probe each available port's kernel version live")
-	if err := fs.Parse(reorderArgs(rest)); err != nil {
+	options, _, parsed := commandFlags("bifrost impls", rest)
+	if !parsed {
 		return 2
 	}
+	versions := options["versions"] == "true"
+
 	available, skipped := a.discover(nil)
 	active, source := resolveActiveImpl(a, "")
 	var rows []kl.Obj
@@ -205,34 +203,35 @@ func cmdImpls(rest []string, a *Adapters) int {
 		cfg, _ := a.effective(name)
 		im, installed := available[name]
 		kernel := cfg.Kernel
-		if installed && *versions {
+		if installed && versions {
 			kernel = probeKernelVersion(im)
 		}
 		rows = append(rows, shenStrings([]string{name, kernel, cfg.Status, im.Bin, skipped[name]}))
 	}
-	lines := shenCall("bf.impl-table", kl.MakeString(active), kl.MakeString(source), controllerBool(*versions), listObjects(rows))
+	lines := shenCall("bf.impl-table", kl.MakeString(active), kl.MakeString(source), controllerBool(versions), listObjects(rows))
 	fmt.Println(strings.Join(stringList(lines), "\n"))
 	return 0
 }
 
 // cmdUse sets the active port (global, or --project pin).
 func cmdUse(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost use")
-	project := fs.Bool("project", false, "pin in ./"+projectPin+" instead of the global default")
-	if err := fs.Parse(reorderArgs(rest)); err != nil {
+	options, positional, parsed := commandFlags("bifrost use", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 1 {
+	project := options["project"] == "true"
+
+	if len(positional) < 1 {
 		fmt.Fprintln(os.Stderr, "bifrost use: need an impl name")
 		return 2
 	}
-	name := fs.Arg(0)
+	name := positional[0]
 	if !a.has(name) {
 		fmt.Fprintf(os.Stderr, "bifrost: unknown impl %q (known: %s)\n", name, strings.Join(a.names(), ", "))
 		return 2
 	}
 	var path string
-	if *project {
+	if project {
 		cwd, _ := os.Getwd()
 		path = filepath.Join(cwd, projectPin)
 	} else {

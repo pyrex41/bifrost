@@ -392,3 +392,44 @@ Use the pinned bootstrap for byte comparisons of generated inputs. Different hos
 On macOS arm64 the Go-free skills listing reached 221,296 KiB peak RSS when each file was accumulated one byte at a time, exploded, and split into lines. The image now reads only through the description for listing. The checker reads the whole document line by line. The same header state machine and byte-based display limit run in both applications. The original listing and 27-block output are the fixtures for JIT and Scheme. A direct timing check after the change reported roughly 6.7 MiB peak RSS for listing.
 
 The joint comparison caught a non-ASCII source literal in the listing code. Wasm exported the UTF-8 ellipsis as separately encoded bytes. The two launchers now supply that glyph to the shared controller. The lexical comparison remains strict about literal values.
+
+## Shared options and skill publication
+
+The Bifrost command schemas live in `shen/cli.shen`. The argument parser
+comes from the pinned Yggdrasil source. The layer in
+`compose/layers/options` removes the shaker-specific commands, keeps the
+generic flag grammar and specializes help, aliases and benchmark numbers.
+The generated `shen/options.shen` is checked in for offline use. From the
+repository root, use these commands to reproduce it and the controller.
+
+```sh
+export YGGDRASIL_DIR=/path/to/yggdrasil
+export COMPOSE=/path/to/shen-compose
+export YGGDRASIL_BIN=/path/to/seed
+shen/options.sh --check
+shen/build.sh --check
+go test -run 'TestShen(CommandFlags|Count)|TestSkill' .
+```
+
+Use `--write` on the first two scripts in that order for intentional
+updates. The source checkout must contain the commit in `shen/yggdrasil.rev`.
+The options script fetches that commit when no local checkout or explicit
+path is available. Neither the composer nor the seed runs at application
+startup.
+
+All former Go flag sets use the Shen decoder. Go's flag package serves as
+a test oracle. Shen validates signed 64-bit counts as decimal digit lists,
+including binary, octal and hexadecimal inputs. This avoids precision loss
+on floating-point hosts. The image still limits actual benchmark counts
+to positive fixnums. Its matrix and environment commands retain their
+own option sets. The native and image launchers preserve their historical
+handling of the argument separator.
+
+Both skill installers ask the same Shen controller which files to copy,
+when to replace a destination and when to recover. Go supplies a scoped
+filesystem callback, and Shen/JIT supplies the equivalent Shen operations.
+A failed copy or backup leaves the old skill in place. If placing the new
+tree fails, the controller requests restoration before cleanup. A failed
+restore keeps the private backup for recovery. This protocol covers
+reported failures during one install. It does not coordinate concurrent
+writers or guarantee recovery after a crash.

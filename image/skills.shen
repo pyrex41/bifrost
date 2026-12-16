@@ -1,7 +1,7 @@
 (define bf.skills
   ["list"] _ -> (map (fn bf.describe) (bf.names "skills"))
-  ["check" | Args] Work -> (bf.check-options Args Work "" "skills" false [])
-  ["install" | Args] _ -> (bf.install-options Args "" "" "" false false [])
+  ["check" | Args] Work -> (bf.check-options Work (bf.image-flags "skills check" Args))
+  ["install" | Args] _ -> (bf.install-options (bf.image-flags "skills install" Args))
   _ _ -> (bf.usage "skills: expected list, check or install"))
 
 (define bf.names
@@ -70,14 +70,9 @@
   _ _ _ -> [])
 
 (define bf.check-options
-  ["--impl" I | Xs] W _ D V A -> (bf.check-options Xs W I D V A)
-  [(@s "--impl=" I) | Xs] W _ D V A -> (bf.check-options Xs W I D V A)
-  [(@s "--dir=" D) | Xs] W I _ V A -> (bf.check-options ["--dir" D | Xs] W I "" V A)
-  ["--dir" D | Xs] W I _ V A -> (bf.check-options Xs W I (bf.resolve (value *bf-caller*) D "skills") V A)
-  ["-v" | Xs] W I D _ A -> (bf.check-options Xs W I D true A)
-  [(@s "-" X) | _] _ _ _ _ _ -> (bf.usage (cn "skills check: invalid flag -" X))
-  [X | Xs] W I D V A -> (bf.check-options Xs W I D V [X | A])
-  [] W I D V A -> (bf.check-skills W I D V (bf.selected D A)))
+  W [O Files] ->
+    (let D (bf.resolve (value *bf-caller*) (bf.option "dir" O) "skills")
+         (bf.check-skills W (bf.option "impl" O) D (bf.enabled "v" O) (bf.selected D (reverse Files)))))
 
 (define bf.markdown
   Root File -> (bf.file-blocks File (bf.blocks (bf.read-skill (fs.join Root File) (/. S (bf.skill-lines S [])))))
@@ -142,20 +137,11 @@
          (if Passed 0 1)))
 
 (define bf.install-options
-  [(@s "--target=" T) | Xs] _ P D F Dry A -> (bf.install-options Xs T P D F Dry A)
-  [(@s "--project=" P) | Xs] T _ D F Dry A -> (bf.install-options Xs T P D F Dry A)
-  [(@s "--dir=" D) | Xs] T P _ F Dry A -> (bf.install-options Xs T P D F Dry A)
-  ["--target" T | Xs] _ P D F Dry A -> (bf.install-options Xs T P D F Dry A)
-  ["--project" P | Xs] T _ D F Dry A -> (bf.install-options Xs T P D F Dry A)
-  ["--dir" D | Xs] T P _ F Dry A -> (bf.install-options Xs T P D F Dry A)
-  ["--force" | Xs] T P D _ Dry A -> (bf.install-options Xs T P D true Dry A)
-  ["--dry-run" | Xs] T P D F _ A -> (bf.install-options Xs T P D F true A)
-  [(@s "-" Bad) | _] _ _ _ _ _ _ -> (bf.usage (cn "skills install: invalid option -" Bad))
-  [X | Xs] T P D F Dry A -> (bf.install-options Xs T P D F Dry [X | A])
-  [] T P D F Dry A ->
-    (let Names (bf.selected "skills" A)
-         Targets (bf.skill-plan T (not (= P "")) D)
-         Results (bf.install-targets Targets P Names F Dry)
+  [O Files] ->
+    (let Names (bf.selected "skills" (reverse Files))
+         P (bf.option "project" O)
+         Targets (bf.skill-plan (bf.option "target" O) (not (= P "")) (bf.option "dir" O))
+         Results (bf.install-targets Targets P Names (bf.enabled "force" O) (bf.enabled "dry-run" O))
          (if (element? false Results) (bf.stop 1) done)))
 
 (define bf.install-targets

@@ -45,3 +45,12 @@ done
 rc=0
 "$runner" bench --samples 0 >log 2>&1 || rc=$?
 test "$rc" = 2
+
+for input in bad 0x 08 1__0 9223372036854775808; do
+  rc=0
+  "$runner" bench --samples="$input" --samples=0 >log 2>&1 || rc=$?
+  test "$rc" = 2
+  problem='parse error'
+  if [ "$input" = 9223372036854775808 ]; then problem='value out of range'; fi
+  grep -Fx "invalid value \"$input\" for flag -samples: $problem" log
+done

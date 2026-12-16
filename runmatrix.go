@@ -167,29 +167,29 @@ func printMatrix(cases []aCase, results map[string]caseResult, available map[str
 
 // runMatrix is the default (no-subcommand) path: the differential test matrix.
 func runMatrix(args []string) int {
-	fs := newFlagSet("bifrost")
-	qualify := fs.Bool("qualify", false, "require every selected port to participate in every case")
-	heavy := fs.Bool("heavy", false, "include heavy (yggdrasil) cases")
-	only := fs.String("only", "", "run only these cases (comma-separated)")
-	implsFlag := fs.String("impls", "", "comma-separated subset of impls to drive")
-	list := fs.Bool("list", false, "list impls + cases and exit")
-	jsonOut := fs.Bool("json", false, "emit machine-readable JSON")
-	suitePath := fs.String("suite", "", "run a project's bifrost.suite.json instead of the corpus")
-	shake := fs.Bool("shake", false, "diff standalone artifacts per target (deploy-path parity)")
-	if err := fs.Parse(args); err != nil {
+	options, positional, parsed := commandFlags("bifrost", args)
+	if !parsed {
 		return 2
 	}
+	qualify := options["qualify"] == "true"
+	heavy := options["heavy"] == "true"
+	only := options["only"]
+	implsFlag := options["impls"]
+	list := options["list"] == "true"
+	jsonOut := options["json"] == "true"
+	suitePath := options["suite"]
+	shake := options["shake"] == "true"
 
 	s := defaultSuite()
-	if *suitePath != "" {
+	if suitePath != "" {
 		var err error
-		s, err = buildSuiteFromManifest(*suitePath)
+		s, err = buildSuiteFromManifest(suitePath)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "bifrost:", err)
 			return 2
 		}
 	}
-	if *suitePath != "" {
+	if suitePath != "" {
 		if s.AdaptersPath != "" {
 			os.Setenv("BIFROST_ADAPTERS", s.AdaptersPath)
 		}
@@ -201,9 +201,9 @@ func runMatrix(args []string) int {
 	}
 	var requested []string
 	var restrict map[string]bool
-	if *implsFlag != "" {
+	if implsFlag != "" {
 		restrict = map[string]bool{}
-		for _, n := range strings.Split(*implsFlag, ",") {
+		for _, n := range strings.Split(implsFlag, ",") {
 			name := strings.TrimSpace(n)
 			requested = append(requested, name)
 			restrict[name] = true
@@ -212,18 +212,18 @@ func runMatrix(args []string) int {
 	available, skipped := a.discover(restrict)
 
 	var selected []string
-	if *only != "" {
-		for _, name := range strings.Split(*only, ",") {
+	if only != "" {
+		for _, name := range strings.Split(only, ",") {
 			selected = append(selected, strings.TrimSpace(name))
 		}
 	}
-	cases, err := s.loadCases(*heavy, selected)
+	cases, err := s.loadCases(heavy, selected)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	if *qualify {
-		if *list || fs.NArg() != 0 {
+	if qualify {
+		if list || len(positional) != 0 {
 			fmt.Fprintln(os.Stderr, "bifrost: qualification requires a matrix run without positional arguments")
 			return 2
 		}
@@ -240,8 +240,8 @@ func runMatrix(args []string) int {
 			return 2
 		}
 	}
-	if *list {
-		if *suitePath != "" {
+	if list {
+		if suitePath != "" {
 			fmt.Printf("Suite: %s  (root %s)\n\n", s.Name, s.Root)
 		}
 		var ports, rows []kl.Obj
@@ -277,9 +277,9 @@ func runMatrix(args []string) int {
 		return 2
 	}
 	defer cleanup()
-	results := executeCases(cases, available, s, s.ProgramsDir, *shake, *qualify)
+	results := executeCases(cases, available, s, s.ProgramsDir, shake, qualify)
 
-	if *jsonOut {
+	if jsonOut {
 		printJSON(available, skipped, results)
 	}
 	nfail := printMatrix(cases, results, available, skipped)

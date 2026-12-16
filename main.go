@@ -9,18 +9,9 @@
 package main
 
 import (
-	"flag"
 	"fmt"
 	"os"
 )
-
-// newFlagSet returns a FlagSet that reports parse errors instead of exiting, so
-// each verb handler controls its own exit code.
-func newFlagSet(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
-	return fs
-}
 
 func main() {
 	os.Exit(run(os.Args[1:]))

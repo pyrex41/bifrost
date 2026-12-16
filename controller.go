@@ -71,9 +71,6 @@ func route(args []string) string {
 	return kl.GetSymbol(shenCall("bf.route", shenStrings(args)))
 }
 
-func reorderArgs(args []string, flags ...string) []string {
-	return stringList(shenCall("bf.reorder", shenStrings(args), shenStrings(flags), kl.Nil))
-}
 func stringList(v kl.Obj) []string {
 	values := kl.ListToSlice(v)
 	result := make([]string, len(values))

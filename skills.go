@@ -113,22 +113,23 @@ check typechecks every shen block in the skills on a port (see skills/README.md)
 `
 
 func cmdSkillsInstall(rest []string) int {
-	fsx := newFlagSet("bifrost skills install")
-	target := fsx.String("target", "", "claude, codex, pi, opencode, all or raw")
-	project := fsx.String("project", "", "install into this project instead of $HOME")
-	dir := fsx.String("dir", "", "destination for --target raw")
-	force := fsx.Bool("force", false, "replace skills that are already installed")
-	dry := fsx.Bool("dry-run", false, "print what would be written")
-	if err := fsx.Parse(reorderArgs(rest, "target", "project", "dir")); err != nil {
+	options, positional, parsed := commandFlags("bifrost skills install", rest)
+	if !parsed {
 		return 2
 	}
-	names, ok := selectSkills(skillsRoot(), fsx.Args())
+	target := options["target"]
+	project := options["project"]
+	dir := options["dir"]
+	force := options["force"] == "true"
+	dry := options["dry-run"] == "true"
+
+	names, ok := selectSkills(skillsRoot(), positional)
 	if !ok {
 		return 2
 	}
-	plan := shenCall("bf.skill-plan", kl.MakeString(*target), controllerBool(*project != ""), kl.MakeString(*dir))
-	base := *project
-	if base == "" && *target != "" && *dir == "" && *target != "raw" {
+	plan := shenCall("bf.skill-plan", kl.MakeString(target), controllerBool(project != ""), kl.MakeString(dir))
+	base := project
+	if base == "" && target != "" && dir == "" && target != "raw" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "bifrost skills install:", err)
@@ -145,7 +146,7 @@ func cmdSkillsInstall(rest []string) int {
 		case "unexpected-dir":
 			fmt.Fprintln(os.Stderr, "bifrost skills install: --dir is only for --target raw; use --project")
 		default:
-			fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", *target, skillsUsage)
+			fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", target, skillsUsage)
 		}
 		return 2
 	}
@@ -158,15 +159,15 @@ func cmdSkillsInstall(rest []string) int {
 		}
 		for _, n := range names {
 			to := filepath.Join(root, n)
-			if *dry {
+			if dry {
 				fmt.Printf("would install %s -> %s\n", n, to)
 			}
-			if err := installSkill(skillsRoot(), n, to, name == "raw", *force, *dry); err != nil {
+			if err := installSkill(skillsRoot(), n, to, name == "raw", force, dry); err != nil {
 				fmt.Fprintf(os.Stderr, "bifrost skills install: %s: %v\n", name, err)
 				rc = 1
 				continue
 			}
-			if !*dry {
+			if !dry {
 				fmt.Printf("installed %s -> %s\n", n, to)
 			}
 		}

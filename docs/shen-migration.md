@@ -22,6 +22,10 @@ The default and Go-free distributions have separate acceptance criteria.
 * The joint tests export both applications with full and sliced kernels,
   then replay the exports in fresh VMs. Matching the manifest alone cannot
   qualify a build. Use --qualify for required host and case coverage.
+* Bifrost specializes Yggdrasil's parser with shen-compose. Shared Shen
+  handles the former Go flag sets and skill publication, including rollback.
+  The [regeneration steps](shen-progress.md#shared-options-and-skill-publication)
+  cover both generated Shen and KLambda.
 * The default release still uses Go for the VM, process boundary and
   substantial orchestration. A Go-free POSIX directory bundle includes
   native process and filesystem support. Its tested platform set is

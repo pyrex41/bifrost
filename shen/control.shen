@@ -1,3 +1,4 @@
+(load "options.shen")
 (load "cli.shen")
 (load "install.shen")
 (load "report.shen")

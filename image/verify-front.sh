@@ -16,6 +16,10 @@ grep -E '^shen-scheme +installed +43.7 .* \*$' ports
 grep -Fx 'active impl: shen-scheme (.bifrost-impl)  [--versions probed live]' ports
 "$runner" run fib.shen >actual
 grep -Fx '6765' actual
+cp fib.shen ./-dash.shen
+"$runner" run -- -dash.shen >actual
+grep -Fx '6765' actual
+test "$("$runner" eval --raw=FALSE --expr=1 -e=2)" = 2
 "$runner" repl --impl shen-jit </dev/null >banner 2>source
 grep 'shen-jit' banner
 grep -Fx '# bifrost repl on shen-jit (--impl)' source

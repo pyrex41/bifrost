@@ -66,20 +66,21 @@ func mustCheckKernel(cfg Adapter) bool {
 // cmdInstall installs a port via a legacy mutable backend. Reproducible use
 // should prefer cmdEnv and the port-owned Nix flakes.
 func cmdInstall(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost install")
-	method := fs.String("method", "", "override install method (brew/npm/luarocks/git-build)")
-	git := fs.String("git", "", "git remote to build from (git-build; for forks)")
-	ref := fs.String("ref", "", "git branch/tag to build (git-build)")
-	force := fs.Bool("force", false, "reinstall even if present; allow experimental")
-	if err := fs.Parse(reorderArgs(rest, "method", "git", "ref")); err != nil {
+	options, positional, parsed := commandFlags("bifrost install", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 1 {
+	method := options["method"]
+	git := options["git"]
+	ref := options["ref"]
+	force := options["force"] == "true"
+
+	if len(positional) < 1 {
 		fmt.Fprintln(os.Stderr, "bifrost install: need an impl name")
 		return 2
 	}
 	fmt.Fprintln(os.Stderr, "bifrost: note: mutable install backends are a fallback; prefer `bifrost env PORT -- COMMAND`")
-	name := fs.Arg(0)
+	name := positional[0]
 	if !a.has(name) {
 		fmt.Fprintf(os.Stderr, "bifrost: unknown impl %q (known: %s)\n", name, strings.Join(a.names(), ", "))
 		return 2
@@ -89,7 +90,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 		fmt.Fprintf(os.Stderr, "bifrost: %s: %v\n", name, err)
 		return 2
 	}
-	if existing := a.resolveBin(name, cfg); existing != "" && !*force {
+	if existing := a.resolveBin(name, cfg); existing != "" && !force {
 		current := !mustCheckKernel(cfg) || launcherKernelMatches(cfg, existing)
 		if current {
 			fmt.Printf("%s is already installed (%s). Use --force to reinstall.\n", name, existing)
@@ -97,7 +98,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 		}
 		fmt.Fprintf(os.Stderr, "bifrost: existing %s launcher at %s is not kernel %s; installing one\n", name, existing, cfg.Kernel)
 	}
-	if cfg.Status == "experimental" && !*force {
+	if cfg.Status == "experimental" && !force {
 		fmt.Fprintf(os.Stderr, "bifrost: %s is experimental and may not boot. Re-run with --force to try anyway.\n", name)
 		return 2
 	}
@@ -105,7 +106,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	if spec == nil {
 		spec = &InstallSpec{}
 	}
-	meth, needs, argv := installPlan(name, *method, spec)
+	meth, needs, argv := installPlan(name, method, spec)
 	if meth == "" {
 		env := cfg.Env
 		if env == "" {
@@ -130,7 +131,7 @@ func cmdInstall(rest []string, a *Adapters) int {
 	case len(argv) > 0:
 		ok = runStep(argv, "", nil)
 	case meth == "git-build":
-		ok = installGitBuild(name, cfg, spec, *git, *ref)
+		ok = installGitBuild(name, cfg, spec, git, ref)
 	default:
 		fmt.Fprintf(os.Stderr, "bifrost: unknown install method %q\n", meth)
 		return 2
@@ -208,22 +209,23 @@ func isCommitID(ref string) bool {
 
 // cmdBuild delegates to the Yggdrasil CLI to shake and build an artifact.
 func cmdBuild(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost build")
-	target := fs.String("target", "", "yggdrasil target (lisp/lua/go/rust/js/julia)")
-	run := fs.Bool("run", false, "run the artifact after building")
-	if err := fs.Parse(reorderArgs(rest, "target")); err != nil {
+	options, positional, parsed := commandFlags("bifrost build", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 2 || *target == "" {
+	target := options["target"]
+	run := options["run"] == "true"
+
+	if len(positional) < 2 || target == "" {
 		fmt.Fprintln(os.Stderr, "usage: bifrost build FILE OUTDIR --target T [--run]")
 		return 2
 	}
-	file, outdir := fs.Arg(0), fs.Arg(1)
+	file, outdir := positional[0], positional[1]
 	sub := "build"
-	if *run {
+	if run {
 		sub = "run"
 	}
-	args := []string{sub, file, outdir, "--target", *target}
+	args := []string{sub, file, outdir, "--target", target}
 
 	if cli := resolveYggdrasil(); cli != nil {
 		return runForeground(append(cli, args...), "")

@@ -127,18 +127,19 @@ func skillResult(mode string, r runResult) string {
 }
 
 func cmdSkillsCheck(rest []string) int {
-	fsx := newFlagSet("bifrost skills check")
-	impl := fsx.String("impl", "", "port to use (overrides pin/default)")
-	dir := fsx.String("dir", "", "check the skills in this directory instead of the embedded ones")
-	verbose := fsx.Bool("v", false, "print each port's output")
-	if err := fsx.Parse(reorderArgs(rest, "impl", "dir")); err != nil {
+	options, positional, parsed := commandFlags("bifrost skills check", rest)
+	if !parsed {
 		return 2
 	}
+	impl := options["impl"]
+	dir := options["dir"]
+	verbose := options["v"] == "true"
+
 	fsys := skillsRoot()
-	if *dir != "" {
-		fsys = os.DirFS(*dir)
+	if dir != "" {
+		fsys = os.DirFS(dir)
 	}
-	names, ok := selectSkills(fsys, fsx.Args())
+	names, ok := selectSkills(fsys, positional)
 	if !ok {
 		return 2
 	}
@@ -152,7 +153,7 @@ func cmdSkillsCheck(rest []string) int {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	name, source := resolveActiveImpl(a, *impl)
+	name, source := resolveActiveImpl(a, impl)
 	if name == "" {
 		fmt.Fprintln(os.Stderr, "bifrost: no impl available")
 		return 2
@@ -190,7 +191,7 @@ func cmdSkillsCheck(rest []string) int {
 		if why != "" {
 			failed++
 		}
-		if *verbose || why != "" {
+		if verbose || why != "" {
 			for _, l := range strings.Split(strings.TrimRight(r.Out, "\n"), "\n") {
 				fmt.Printf("    | %s\n", l)
 			}

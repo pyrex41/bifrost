@@ -42,37 +42,35 @@ type benchReport struct {
 }
 
 func cmdBench(args []string) int {
-	fs := newFlagSet("bifrost bench")
-	samples := fs.Int("samples", 10, "independent samples per runtime")
-	iterations := fs.Int("iterations", 500, "shen-joy VM runs per sample")
-	benchtime := fs.String("benchtime", "500ms", "Go benchmark duration per sample")
-	output := fs.String("output", "", "write Markdown report to this path")
-	jsonOut := fs.Bool("json", false, "emit machine-readable JSON")
-	if err := fs.Parse(reorderArgs(args, "samples", "iterations", "benchtime", "output")); err != nil {
+	options, args, ok := commandFlags("bifrost bench", args)
+	if !ok {
 		return 2
 	}
-	if fs.NArg() > 0 && fs.Arg(0) != "shen-joy-vs-shen-go" {
-		fmt.Fprintf(os.Stderr, "bifrost bench: unknown benchmark %q\n", fs.Arg(0))
+	if len(args) > 0 && args[0] != "shen-joy-vs-shen-go" {
+		fmt.Fprintf(os.Stderr, "bifrost bench: unknown benchmark %q\n", args[0])
 		return 2
 	}
-	if *samples < 1 || *iterations < 1 {
+	samples, _ := strconv.Atoi(options["samples"])
+	iterations, _ := strconv.Atoi(options["iterations"])
+	output := options["output"]
+	if samples < 1 || iterations < 1 {
 		fmt.Fprintln(os.Stderr, "bifrost bench: samples and iterations must be positive")
 		return 2
 	}
-	report, err := runShenJoyVsGo(*samples, *iterations, *benchtime)
+	report, err := runShenJoyVsGo(samples, iterations, options["benchtime"])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost bench:", err)
 		return 1
 	}
 	var rendered []byte
-	if *jsonOut {
+	if options["json"] == "true" {
 		rendered, _ = json.MarshalIndent(report, "", "  ")
 		rendered = append(rendered, '\n')
 	} else {
 		rendered = []byte(renderBenchMarkdown(report))
 	}
-	if *output != "" {
-		if err := os.WriteFile(*output, rendered, 0o644); err != nil {
+	if output != "" {
+		if err := os.WriteFile(output, rendered, 0o644); err != nil {
 			fmt.Fprintln(os.Stderr, "bifrost bench: writing report:", err)
 			return 1
 		}

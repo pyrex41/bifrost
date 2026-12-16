@@ -34,6 +34,7 @@ jobs:
           set -eu
           mkdir -p compose/generated compose/fault-generated
           closed=$(mktemp -d)
+          shen/options.sh --check
           shen-compose --config compose/closed.shen --list
           shen-compose --config compose/closed.shen --output "$closed"
           shen-compose --config compose/closed.shen --output "$closed" --check
