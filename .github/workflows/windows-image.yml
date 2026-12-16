@@ -125,7 +125,12 @@ jobs:
           $null = New-Item -ItemType Directory -Path $temp
           $env:TEMP = $env:TMP = $temp
           & $bin --qualify --impls 'shen-jit,shen-go' --only 'int-mul,recursion-fib-file,bigint-2pow53-plus-1' >packed
-          if ($LASTEXITCODE -or (Get-Content -Raw packed) -cne (Get-Content -Raw matrix)) { throw 'standalone matrix' }
+          if ($LASTEXITCODE) { Get-Content packed; throw "standalone exit $LASTEXITCODE" }
+          # The ps1 host writes CRLF via PowerShell. Native stdout may use LF.
+          if (((Get-Content packed) -join "`n") -cne ((Get-Content matrix) -join "`n")) {
+            Get-Content packed
+            throw 'standalone matrix'
+          }
           $env:PATH = ''
           & $bin skills list >skills
           if ($LASTEXITCODE -or !(Select-String -Path skills -Pattern 'shen-review')) { throw 'skills missing' }
