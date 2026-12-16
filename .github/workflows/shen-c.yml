@@ -63,5 +63,6 @@ jobs:
         # Full corpus gaps remain recorded in docs/matrix.md. This lane checks
         # the integration contract and does not claim complete corpus parity.
         run: |
+          go mod download || { sleep 5; go mod download; }
           go test -count=1 ./...
           go run . --impls shen-c --only "version-expr-$SHEN_KERNEL,version-probe-$SHEN_KERNEL,integer-int,string-concat,tlstr,freeze-thaw,bigint-2pow63-ordered"

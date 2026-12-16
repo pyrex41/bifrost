@@ -39,3 +39,23 @@ if INJECT=yes "$@" >"$work/bad" 2>&1; then exit 1; fi
 grep -E '^yggdrasil-shake-parity +FAIL +FAIL +FAIL$' "$work/bad"
 grep 'artifacts differ across hosts' "$work/bad"
 diff -u "$work/expected" "$LOG"
+
+if [ -n "${BIFROST_SHEN_WASM:-}" ]; then
+  ports=shen-jit,shen-scheme,shen-wasm
+  runner="$work/controller/bifrost"
+  "$runner" --impls "$ports" --json >"$work/three"
+  sed '1d' "$work/three" >"$work/matrix"
+  diff -u image/three.txt "$work/matrix"
+  head -n1 "$work/three" | jq -e '
+    .available == ["shen-scheme","shen-jit","shen-wasm"] and
+    ([.cases[].impls[] | select(.status != "SKIP")] | length) == 215 and
+    .cases["namespace-externals-expression"].impls["shen-wasm"].status == "SKIP"
+  ' >/dev/null
+  if "$runner" --impls shen-jit,shen-wasm --only namespace-externals-expression >"$work/single" 2>&1; then exit 1; fi
+  grep 'fewer than two participating ports' "$work/single"
+  : >"$LOG"
+  "$@" --impls "$ports" >"$work/heavy"
+  grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' "$work/heavy"
+  printf '%s\n' "$BIFROST_SHEN_WASM" "$BIFROST_SHEN_WASM" >>"$work/expected"
+  diff -u "$work/expected" "$LOG"
+fi

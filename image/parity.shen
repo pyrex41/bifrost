@@ -52,6 +52,11 @@
   [Kernel Manifest Report Users] ->
     [Kernel Manifest Report (map (fn bf.user-code) Users)])
 
+(define bf.identical
+  _ [] -> true
+  X [X | Xs] -> (bf.identical X Xs)
+  _ _ -> false)
+
 (define bf.parity
   Work Ports C ->
     (let Caller (value *bf-caller*)
@@ -62,8 +67,8 @@
          File (bf.resolve Root (hd (json.parse (bf.get C "shake_files" "[]") [])) "")
          Builds (map (bf.repeat-build Work Ygg File) Ports)
          Name (bf.get C "name" "")
-         Same (= (hd Builds) (hd (tl Builds)))
+         Same (bf.identical (hd Builds) (tl Builds))
          V (if Same "PASS" "FAIL")
          Detail (if Same "kernel and manifests identical, scoped user code equivalent"
                          "Yggdrasil artifacts differ across hosts")
-         [[Name (bf.size Name) V [V V] Detail] ["repeated" "repeated"]]))
+         [[Name (bf.size Name) V (map (/. Ignored V) Ports) Detail] (map (/. Ignored "repeated") Ports)]))

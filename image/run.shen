@@ -50,11 +50,14 @@
 (define bf.argv
   [] _ -> []
   ["{expr}" | Rest] C -> [(bf.get C "expr" "") | (bf.argv Rest C)]
-  ["{file}" | Rest] C -> [(fs.join (value *bf-programs*) (bf.get C "program" "")) | (bf.argv Rest C)]
-  [X | Rest] C -> [X | (bf.argv Rest C)])
+  ["{file}" | Rest] C -> [(bf.program C) | (bf.argv Rest C)]
+  [X | Rest] C -> [(bf.substitute X C) | (bf.argv Rest C)])
 
 (define bf.command
   "special-hush" _ _ -> ["eval" "-q" "-l" "hush.shen"]
+  "script" Adapter C -> (bf.template (bf.get Adapter "matrix_script" (bf.get Adapter "script" [])) C)
+  "version" Adapter C -> (bf.template (bf.get Adapter "eval" []) [object ["expr" "(version)"]])
+    where (= [] (bf.get Adapter "version" []))
   "repl-eof" Adapter C -> (bf.command "repl" Adapter C)
   Mode _ _ -> (error "unsupported case mode ~A" Mode) where (not (element? Mode ["repl" "script" "version" "eval"]))
   Mode Adapter C -> (bf.template (bf.get Adapter Mode []) C))
@@ -64,15 +67,16 @@
   _ _ -> (simple-error "missing or unsupported adapter template"))
 
 (define bf.observe
-  (:result.err (@p E _)) _ _ _ -> (error "child process failed ~A" (io.error-message E))
-  (:result.ok R) Mode C Path ->
+  (:result.err (@p E _)) _ _ _ _ -> (error "child process failed ~A" (io.error-message E))
+  (:result.ok R) Mode C Path Adapter ->
     (let Raw (buffer.string (process.output-bytes R))
          Ok (process.success? R)
-         (cond ((not Ok) (error "child failed ~A" (buffer.string (process.error-bytes R))))
+         (cond ((= (process.status R) (:process.exited 3)) [(bf.text Raw) skipped])
+               ((not Ok) (error "child failed ~A" (buffer.string (process.error-bytes R))))
                ((= Mode "repl-eof") [(bf.text Raw) true])
                ((= Mode "special-hush") [(if (= "" (read-file-as-string Path)) "empty" "written") true])
                ((= Mode "version") [(bf.text Raw) (bf.includes (explode (bf.get C "contains" "")) (explode Raw))])
-               (true [(bf.text Raw) true]))))
+               (true [(bf.text (bf.decode Mode Adapter Raw)) true]))))
 
 (define bf.run-port
   [Name Bin] C Work ->
@@ -81,37 +85,43 @@
          Prep (if (= Mode "special-hush")
                  (write-to-file (cn Work "/hush.shen")
                     (cn "(let S (open c#34;" (cn Name ".outc#34; out) (do (pr c#34;helloc#34; S) (close S)))"))) [])
-         Args (bf.command Mode (bf.get (value *bf-adapters*) Name []) C)
+         Adapter (bf.get (value *bf-adapters*) Name [])
+         Args (bf.command Mode Adapter C)
          Cwd (if (= Mode "special-hush") Work (bf.resolve (value *bf-root*) (bf.get C "cwd" "") (value *bf-default*)))
          R (process.run Bin Args (buffer.new 0)
              [[cwd Cwd] [timeout 10000] [stdout-limit 65536] [stderr-limit 65536]])
-         Pair (bf.observe R Mode C Path)
+         Pair (bf.observe R Mode C Path Adapter)
          Norm (hd Pair)
          Want (bf.get (bf.get C "table" []) Name (if (= Mode "special-hush") missing Norm))
          Marker (bf.get C "marker" "")
-         [Norm false (hd (tl Pair)) (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) (not (= Want Norm))]))
+         Eligible (if (bf.skip-line (bf.lines (explode Norm) [])) skipped (hd (tl Pair)))
+         [Norm false Eligible (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) (not (= Want Norm))]))
 
 (define bf.show-value
   "special-hush" X -> X
   _ X -> (json.stringify X []))
 
 (define bf.image-detail
-  "PASS" _ _ -> ""
-  "DIVERGE" C [[Scheme | _] [Jit | _]] ->
+  "PASS" _ _ _ -> ""
+  "DIVERGE" C Ports Rows ->
     (let Mode (bf.get C "mode" "")
+         Text (map (bf.bucket-text Mode) (bf.buckets Ports Rows))
          (bf.concat ["KNOWN DIVERGENCE [" (bf.get C "known_divergence" "") "]: "
-            (bf.show-value Mode Jit) " <- shen-jit; " (bf.show-value Mode Scheme) " <- shen-scheme"]))
-  _ _ Rows -> (make-string "~A" Rows))
+                     (bf.separate "; " Text)]))
+  _ _ _ Rows -> (make-string "~A" Rows))
 
 (define bf.image-case
   Ports Work C ->
    (let Name (bf.get C "name" "")
         Mode (bf.get C "mode" "")
         Expect (if (= Mode "special-hush") "hush" (bf.get C "expect" ""))
-        Rows (map (/. P (bf.run-port P C Work)) Ports)
+        All (map (/. P (bf.run-port P C Work)) Ports)
+        Rows (bf.filter (fn bf.participated) All)
+        Active (bf.active-ports Ports All)
+        Enough (if (< (length Rows) 2) (error "fewer than two participating ports for ~A" Name) true)
         Answer (bf.judge Expect (bf.get C "golden" "") (not (= "" (bf.get C "known_divergence" ""))) Rows)
         Status (hd Answer)
-        [[Name (bf.size Name) Status (bf.last Answer) (bf.image-detail Status C Rows)] (map (/. X (hd X)) Rows)]))
+        [[Name (bf.size Name) Status (bf.restore-skips All (bf.last Answer)) (bf.image-detail Status C Active Rows)] (map (/. X (hd X)) All)]))
 
 (define bf.success
   (:result.ok R) -> R where (process.success? R)
@@ -166,10 +176,7 @@
   ["--heavy" | Xs] W P O F _ -> (bf.options Xs W P O F true)
   ["--only" Names | Xs] W P _ F H -> (bf.options Xs W P (bf.csv Names "") F H)
   ["--impls" Names | Xs] W P O F H ->
-    (let Pair (bf.csv Names "")
-         (if (or (= Pair ["shen-jit" "shen-scheme"]) (= Pair ["shen-scheme" "shen-jit"]))
-             (bf.options Xs W P O F H)
-             (simple-error "image requires distinct JIT and Scheme ports")))
+    (bf.options Xs W (bf.select-ports (bf.csv Names "")) O F H)
   [(@s "--" X) | _] _ _ _ _ _ -> (error "unsupported option --~A" X)
   Names W P [] _ H -> (bf.image-run W P Names verdicts H)
   _ _ _ _ _ _ -> (simple-error "unexpected arguments"))
@@ -193,16 +200,16 @@
   W Ports C -> (bf.parity W Ports C)
     where (and (bf.compatible C) (= "yggdrasil-parity" (bf.get C "expect" "")))
   W Ports C -> (bf.image-case Ports W C) where (bf.compatible C)
-  _ _ C -> (let Name (bf.get C "name" "") [[Name (bf.size Name) "PASS" ["SKIP" "SKIP"] "skipped: no matching kernels"] []]))
+  _ Ports C -> (let Name (bf.get C "name" "") [[Name (bf.size Name) "PASS" (map (/. Ignored "SKIP") Ports) "skipped: no matching kernels"] []]))
 
 (define bf.brief
   [Name _ Status _ Detail] -> (do (output "~A ~A~%" Status Name)
      (if (= Status "FAIL") (output "~A~%" Detail) done)))
 
 (define bf.image-report
-  verdicts _ Rows [Failures _] ->
+  verdicts Ports Rows [Failures _] ->
     (do (map (fn bf.brief) Rows)
-        (output "Executed ~A cases on two ports~%" (length Rows))
+        (output "Executed ~A cases on ~A ports~%" (length Rows) (if (= 2 (length Ports)) "two" "three"))
         (if (= Failures 0) done (simple-error "matrix failed")))
   matrix _ _ [Failures Lines] ->
     (do (bf.print-lines Lines) (if (= Failures 0) done (simple-error "matrix failed"))))
@@ -211,10 +218,8 @@
   listing _ Ports Cases ->
     (do (if (= "" (value *bf-name*)) done (output "Suite: ~A  (root ~A)~%~%" (value *bf-name*) (value *bf-root*)))
         (bf.print-lines (bf.listing (map (fn bf.port-input) Ports) (map (fn bf.list-input) Cases))))
-  F W [[SchemeName Scheme] [JitName Jit]] Cases ->
-   (let J (bf.require-port Jit "shen-jit")
-        S (bf.require-port Scheme "chez-scheme")
-        Ports [[SchemeName Scheme] [JitName Jit]]
+  F W Ports Cases ->
+   (let Probes (map (fn bf.probe) Ports)
         Active (bf.filter (fn bf.compatible) Cases)
         Valid (if (= Active []) (simple-error "no eligible cases") true)
         Records (map (bf.row W Ports) (if (= F verdicts) Active Cases))

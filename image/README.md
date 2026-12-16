@@ -38,7 +38,7 @@ uses jq to check the per-port observations and participation counts.
 The default text report matches the original matrix in matrix.txt,
 including ten rows marked ---- for other kernels. Its historical summary
 counts those rows as passes. Use --verdicts for the executed cases only.
-The image requires both ports. Supplying case names as positional arguments
+The image requires at least two participating ports. Supplying case names as positional arguments
 also selects the compact verdict format.
 
 The launcher passes the caller directory separately so relative suite paths
@@ -50,7 +50,7 @@ directory and per-case cwd from root. The verifier compares tiny-suite
 against original stdout in tiny.txt and requires a missing marker to fail
 even when both hosts agree. The native image targets POSIX paths.
 
-For these two ports, the image reads the suite's adapters file first,
+For these ports, the image reads the suite's adapters file first,
 then BIFROST_ADAPTERS, then the caller's adapters.json, falling back
 to the embedded registry. A named suite registry must exist. Launcher
 environment paths resolve from the caller, default_paths from the registry
@@ -77,3 +77,17 @@ the host invocation log, and uses the fault layer to change only JIT's
 user KLambda. It verifies that both manifests and kernel remain identical
 before substituting the faulty code. The separate joint test executes
 artifacts in an independent runtime.
+
+## Three-host runs
+
+Set BIFROST_SHEN_WASM to the pinned shen-wasm-cli.mjs executable and put
+its node_modules/.bin on PATH for tsx. Select the three hosts explicitly
+with `--impls shen-scheme,shen-jit,shen-wasm`. The default remains the
+Scheme and JIT pair. In three-host mode the Wasm namespace capability
+skip leaves two observations. With only JIT and Wasm selected that case
+fails for insufficient participation.
+
+The three.txt fixture records the default CLI's three-port matrix at
+0d331d9. With Wasm configured, verify-parity.sh compares that text,
+requires 215 participating cells, and verifies the three-host repeated
+shake. Wasm script output must end with the adapter completion marker.

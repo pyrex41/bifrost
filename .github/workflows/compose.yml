@@ -70,13 +70,7 @@ jobs:
           git -C shaker checkout --detach FETCH_HEAD
           (cd shaker && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
           (cd shaker && YGGDRASIL_HOST=$(command -v shen-jit) scripts/build-image.sh "$RUNNER_TEMP/ygg-image")
-          pin=$(jq -r '.hosts["shen-wasm"].releases.main.commit' shaker/versions.json)
-          test "$pin" = "$(jq -r '.["shen-wasm"].install.ref' "$GITHUB_WORKSPACE/adapters.json")"
-          git init -q wasm
-          git -C wasm fetch --depth 1 https://github.com/pyrex41/shen-wasm.git "$pin"
-          git -C wasm checkout --detach FETCH_HEAD
-          (cd wasm && npm ci --legacy-peer-deps --no-audit --no-fund && node --stack-size=4000 --import tsx scripts/bootstrap-shen.mjs)
-          cmp wasm/build/shen-stage1.wasm wasm/build/shen-stage2.wasm
+          "$GITHUB_WORKSPACE/image/prepare-wasm.sh" "$PWD/shaker" "$PWD/wasm"
           curl --max-time 90 --retry 2 -fsSL https://github.com/tizoc/shen-scheme/releases/download/v0.55/shen-scheme-v0.55-linux-x64-bin.tar.gz -o scheme.tgz
           echo '3006fdb1bfac6076308af878b2130b474fb4e049fa29f76e54d10f2e50ba8872  scheme.tgz' | sha256sum -c -
           mkdir scheme
@@ -133,6 +127,9 @@ jobs:
           echo "BIFROST_SHEN_SCHEME=$src/_build/bin/shen-scheme" >>"$GITHUB_ENV"
       - name: Check all two-port verdicts, missing coverage and composed mutation
         run: image/verify.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Exercise both Shen images and reject a scoped user-code mutation
         run: |
           set -euo pipefail
@@ -140,4 +137,8 @@ jobs:
           git init -q "$BIFROST_YGGDRASIL_DIR"
           git -C "$BIFROST_YGGDRASIL_DIR" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 6d4f5f643e5153e0f16fa66cc84c9fcb4cf9774f
           git -C "$BIFROST_YGGDRASIL_DIR" checkout --detach FETCH_HEAD
+          wasm="$RUNNER_TEMP/wasm"
+          image/prepare-wasm.sh "$BIFROST_YGGDRASIL_DIR" "$wasm"
+          export PATH="$wasm/node_modules/.bin:$PATH"
+          export BIFROST_SHEN_WASM="$wasm/scripts/shen-wasm-cli.mjs"
           image/verify-parity.sh
