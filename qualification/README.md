@@ -36,7 +36,7 @@ The Wasm launcher's tsx must be on PATH.
 ```sh
 export BIFROST_SHEN_GO="$(mktemp -d)/shen-go"
 go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
-go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|ControllerBootstrap)$' .
+go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|MemoryBootstrap|ControllerBootstrap)$' .
 ```
 
 TestControllerBootstrap compares the saved image and external JIT exports
@@ -60,3 +60,12 @@ execution process share the Shen/Go VM implementation.
 Set BIFROST_EXTRA_HOSTS to a space-separated list of additional environment
 variable names, such as BIFROST_SHEN_CL. Each must hold an absolute path
 to a distinct executable. Missing paths and unsuccessful exports fail the test.
+
+TestMemoryBootstrap compares the in-memory compiler in the pinned saved
+image with the original external bootstrap on JIT. Each build starts in
+its own source directory. The test covers the application's self-export
+and every top-level test source, including a multi-file load and the
+expected initialization-order refusal. Successful exports must have
+valid user records and nonempty files. The test compares the kernel and
+both manifests byte for byte and normalizes lexical bindings in each
+user module. It does not execute every program in this corpus.

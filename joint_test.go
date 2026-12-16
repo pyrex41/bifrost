@@ -176,3 +176,97 @@ func TestControllerBootstrap(t *testing.T) {
 		}
 	}
 }
+
+// Compare the composed compiler against the original bootstrap on an
+// external host. Keep its intermediate .kl files outside both checkouts.
+func TestMemoryBootstrap(t *testing.T) {
+
+	repo := os.Getenv("BIFROST_YGGDRASIL_DIR")
+	if !filepath.IsAbs(repo) {
+		t.Fatal("missing Yggdrasil checkout")
+	}
+	files, err := filepath.Glob(filepath.Join(repo, "tests", "*.shen"))
+	if err != nil || len(files) < 28 {
+		t.Fatalf("fixture corpus: %d files, %v", len(files), err)
+	}
+	files = append(files, filepath.Join(repo, "yggdrasil.shen"))
+
+	read := func(t *testing.T, path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for _, src := range files {
+		name := filepath.Base(src)
+		t.Run(name, func(t *testing.T) {
+
+			var exports []string
+			for _, mode := range []string{"memory", "external"} {
+				root, dir := t.TempDir(), t.TempDir()
+				for _, source := range []string{src, filepath.Join(repo, "tests/lib/tla.shen"), filepath.Join(repo, "tests/lib/election.shen")} {
+					dest := filepath.Join(root, filepath.Base(source))
+					if source != src {
+						dest = filepath.Join(root, "lib", filepath.Base(source))
+					}
+					if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(dest, []byte(read(t, source)), 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				exports = append(exports, dir)
+				args := []string{"shake", name, dir}
+				bin := os.Getenv("BIFROST_YGGDRASIL_IMAGE")
+				if mode == "external" {
+					bin = os.Getenv("BIFROST_YGGDRASIL_BIN")
+					args = append(args, "--host", os.Getenv("BIFROST_SHEN_JIT"))
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+				cmd := exec.CommandContext(ctx, bin, args...)
+				cmd.Dir = root
+				out, err := cmd.CombinedOutput()
+				cancel()
+				if name == "init-order-bad.shen" {
+					if err == nil || !strings.Contains(string(out), "FAIL init-order") || fileExists(filepath.Join(dir, "kernel.kl")) {
+						t.Fatalf("%s failed rejection: %v %.256s", mode, err, out)
+					}
+				} else if err != nil {
+					t.Fatalf("%s: %v %.256s", mode, err, out)
+				}
+			}
+			if name == "init-order-bad.shen" {
+				return
+			}
+			for _, dir := range exports {
+				if _, err := parityFiles(dir, true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			entries, err := os.ReadDir(exports[0])
+			other, otherErr := os.ReadDir(exports[1])
+			if err != nil || otherErr != nil || len(entries) < 4 || len(entries) != len(other) {
+				t.Fatal("incomplete exports")
+			}
+			for i, entry := range entries {
+				file := entry.Name()
+				if file != other[i].Name() {
+					t.Fatal("different output files")
+				}
+				a, b := read(t, filepath.Join(exports[0], file)), read(t, filepath.Join(exports[1], file))
+				if a == "" || b == "" {
+					t.Fatalf("empty %s", file)
+				}
+				if file != "kernel.kl" && strings.HasSuffix(file, ".kl") {
+					a, b = normalizedKL(a), normalizedKL(b)
+				}
+				if a != b {
+					t.Errorf("different %s", file)
+				}
+			}
+		})
+	}
+}
