@@ -6,4 +6,4 @@ cd "$(dirname "$0")"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R programs "$work/"
-./bifrost-image "$work" "$caller" "$@"
+./bifrost-image "$work" "$caller" "$PWD/bifrost" "$@"

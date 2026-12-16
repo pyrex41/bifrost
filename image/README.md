@@ -111,7 +111,8 @@ The command router, active port selection, normalization and impls table
 are shared with the default executable. REPL launches inherit terminal
 streams. Eval and run capture stdout and stderr separately and append
 stderr to stdout. --raw disables normalization. The image reads POSIX
-templates and does not yet apply OS or alternate-kernel overrides.
+templates and applies the platform and SHEN_KERNEL overrides before
+discovery. The live three-port verification uses kernel 43.7.
 
 ## Skills
 
@@ -135,3 +136,20 @@ require --force. Replacement moves the old directory aside until the
 staged tree has been placed. A dry run creates no directories.
 The list and per-block fixtures record output from cc1a376. Tests compare
 both live ports to the fixtures, including rejection and untyped blocks.
+
+## Port tools
+
+The POSIX image supports install, env and build. The two binaries share
+port ordering, package manager arguments, Git checkout steps and recipe
+expansion in shen/install.shen. The standalone installer probes the
+selected kernel before reusing a launcher and after installing it. Use
+trusted adapter registries since build steps run programs on your machine.
+The env command invokes Nix with the selected port toolchains. Build
+forwards the request to a Yggdrasil launcher that provides build or run.
+The current shaker-only Yggdrasil release lacks those subcommands.
+
+image/verify-tools.sh uses a private Git repository to exercise a fresh
+clone, existing checkout, new tag, explicit commit, tool arguments with
+spaces, and a nested kernel override. The Brew, npm, LuaRocks, Nix and
+build delegation checks record argv in local stand-ins. They do not
+establish that a third-party package installs successfully.

@@ -62,3 +62,65 @@
   "all" P _ -> (bf.skill-targets ["claude" "codex" "pi" "opencode"] P)
   T P _ -> unknown where (= "" (bf.skill-path T P))
   T P _ -> (bf.skill-targets [T] P))
+
+\\ Preserve the requested order across mixed names, repeats and "all".
+(define bf.port-selection
+  [] _ Acc -> (reverse Acc)
+  ["all" | Xs] Known Acc -> (bf.port-selection Xs Known (bf.include-ports Known Acc))
+  [X | Xs] Known Acc -> (bf.port-selection Xs Known Acc) where (element? X Acc)
+  [X | Xs] Known Acc -> (bf.port-selection Xs Known [X | Acc]) where (element? X Known)
+  [X | _] _ _ -> [unknown X])
+
+(define bf.include-ports
+  [] Acc -> Acc
+  [Name | Xs] Acc -> (bf.include-ports Xs (if (element? Name Acc) Acc [Name | Acc])))
+
+(define bf.prefer
+  "" "" Default -> Default
+  "" Env _ -> Env
+  Flag _ _ -> Flag)
+
+(define bf.commit-id
+  "" N -> (= N 40)
+  _ 40 -> false
+  S N -> (bf.commit-id (tlstr S) (+ N 1))
+    where (element? (string->n S) [48 49 50 51 52 53 54 55 56 57 65 66 67 68 69 70 97 98 99 100 101 102])
+  _ _ -> false)
+
+\\ Replace {out} in one argument without splitting its value or re-reading
+\\ any braces in the substituted path.
+(define bf.recipe-arg
+  S Out "" Acc -> (bf.recipe-arg S Out "{out}" (cn Acc Out))
+  "" _ Pattern Acc -> (cn Acc (bf.consumed "{out}" Pattern))
+  S Out Pattern Acc -> (bf.recipe-arg (tlstr S) Out (tlstr Pattern) Acc)
+    where (= (pos S 0) (pos Pattern 0))
+  S Out "{out}" Acc -> (bf.recipe-arg (tlstr S) Out "{out}" (cn Acc (pos S 0)))
+  S Out Pattern Acc -> (bf.recipe-arg S Out "{out}" (cn Acc (bf.consumed "{out}" Pattern))))
+
+(define bf.consumed
+  S S -> ""
+  S Tail -> (cn (pos S 0) (bf.consumed (tlstr S) Tail)))
+
+(define bf.recipe-args
+  [] _ -> []
+  [X | Xs] Out -> [(bf.recipe-arg X Out "{out}" "") | (bf.recipe-args Xs Out)])
+
+(define bf.recipe
+  _ _ [] -> []
+  Dir Out [Step | Steps] -> [[Dir (bf.recipe-args Step Out) []] | (bf.recipe Dir Out Steps)])
+
+\\ Each step is [cwd argv guard]. A successful guard skips its fetch.
+(define bf.checkout
+  _ _ "" _ -> []
+  Dir Remote Ref Existing ->
+    (let Prefix ["git" "-C" Dir]
+         Tags (if Existing [["" (append Prefix ["fetch" "--tags" "--quiet" "origin"]) []]] [])
+         Probe (append Prefix ["cat-file" "-e" (cn Ref "^{commit}")])
+         Fetch (if (and (bf.commit-id Ref 0) (not (= Remote "")))
+                   [["" (append Prefix ["fetch" "--quiet" Remote Ref]) Probe]] [])
+         (append Tags (append Fetch [["" (append Prefix ["checkout" Ref]) []]]))))
+
+(define bf.git-plan
+  Dir Remote Ref Existing Out Steps ->
+    (let Clone (if Existing [] [["" ["git" "clone" "--" Remote Dir] []]])
+         (append Clone (append (bf.checkout Dir Remote Ref Existing) (bf.recipe Dir Out Steps)))))

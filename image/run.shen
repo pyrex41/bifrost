@@ -133,7 +133,7 @@
     (let R (process.run Bin ["--version"] (buffer.new 0)
                [[timeout 5000] [stdout-limit 4096] [stderr-limit 4096]])
          Banner (bf.trim (buffer.string (process.output-bytes (bf.success R))))
-         (if (and (bf.starts (explode "43.7 ") (explode Banner))
+         (if (and (bf.starts (explode (cn (bf.environment "SHEN_KERNEL" "43.7") " ")) (explode Banner))
                   (bf.includes (explode Token) (explode Banner)))
              true (error "unexpected host ~A for ~A" Banner Token))))
 
@@ -160,8 +160,8 @@
   -> (bf.image-args (tl (value *argv*))))
 
 (define bf.image-args
-  [Work Caller | Args] ->
-    (do (bf.configure Work Caller)
+  [Work Caller Self | Args] ->
+    (do (set *bf-self* Self) (bf.configure Work Caller)
     (bf.dispatch (bf.route Args) Args Work)))
 
 (define bf.options
@@ -194,7 +194,7 @@
   [S | Xs] -> (do (output "~A~%" S) (bf.print-lines Xs)))
 
 (define bf.compatible
-  C -> (element? "43.7" (bf.get C "kernels" ["43.7"])))
+  C -> (let K (bf.environment "SHEN_KERNEL" "43.7") (element? K (bf.get C "kernels" [K]))))
 
 (define bf.row
   W Ports C -> (bf.parity W Ports C)

@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // cmdEnv runs a command inside the composition of one or more port-owned Nix
@@ -83,34 +85,10 @@ func cmdEnv(args []string, a *Adapters) int {
 }
 
 func expandPortSelection(requested, known []string) ([]string, error) {
-	knownSet := make(map[string]bool, len(known))
-	for _, name := range known {
-		knownSet[name] = true
+	result := shenCall("bf.port-selection", shenStrings(requested), shenStrings(known), kl.Nil)
+	rows := kl.ListToSlice(result)
+	if len(rows) > 0 && kl.IsSymbol(rows[0]) {
+		return nil, fmt.Errorf("unknown port %q (known: %s)", kl.GetString(rows[1]), strings.Join(known, ", "))
 	}
-	seen := map[string]bool{}
-	var selected []string
-	add := func(name string) error {
-		if !knownSet[name] {
-			return fmt.Errorf("unknown port %q (known: %s)", name, strings.Join(known, ", "))
-		}
-		if !seen[name] {
-			seen[name] = true
-			selected = append(selected, name)
-		}
-		return nil
-	}
-	for _, name := range requested {
-		if name == "all" {
-			for _, candidate := range known {
-				if err := add(candidate); err != nil {
-					return nil, err
-				}
-			}
-			continue
-		}
-		if err := add(name); err != nil {
-			return nil, err
-		}
-	}
-	return selected, nil
+	return stringList(result), nil
 }

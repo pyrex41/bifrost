@@ -1,13 +1,14 @@
 package main
 
 import (
-	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // runStep runs one install/build step with inherited stdio. A bare command
@@ -160,18 +161,10 @@ func cmdInstall(rest []string, a *Adapters) int {
 // Remote/ref overridable for forks via --git/--ref or $BIFROST_<IMPL>_GIT/_REF.
 func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref string) bool {
 	envKey := strings.ToUpper(cfg.Env)
-	if git == "" {
-		git = os.Getenv(envKey + "_GIT")
+	prefer := func(flag, key, def string) string {
+		return kl.GetString(shenCall("bf.prefer", kl.MakeString(flag), kl.MakeString(os.Getenv(envKey+key)), kl.MakeString(def)))
 	}
-	if git == "" {
-		git = spec.Git
-	}
-	if ref == "" {
-		ref = os.Getenv(envKey + "_REF")
-	}
-	if ref == "" {
-		ref = spec.Ref
-	}
+	git, ref = prefer(git, "_GIT", spec.Git), prefer(ref, "_REF", spec.Ref)
 	if cfg.Build == nil || cfg.Build.Cwd == "" {
 		fmt.Fprintf(os.Stderr, "bifrost: %s has no git-build recipe in adapters.json\n", name)
 		return false
@@ -179,59 +172,38 @@ func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref strin
 	repoDir := cfg.Build.Cwd
 	_, statErr := os.Stat(filepath.Join(repoDir, ".git"))
 	existed := statErr == nil
-	if !existed {
-		if git == "" {
-			fmt.Fprintf(os.Stderr, "bifrost: %s not cloned at %s and no git remote known (pass --git URL or set %s_GIT)\n", name, repoDir, envKey)
-			return false
-		}
-		if !runStep([]string{"git", "clone", git, repoDir}, "", nil) {
-			return false
-		}
+	if !existed && git == "" {
+		fmt.Fprintf(os.Stderr, "bifrost: %s not cloned at %s and no git remote known (pass --git URL or set %s_GIT)\n", name, repoDir, envKey)
+		return false
 	}
-	if ref != "" {
-		// A clone made before the pinned tag existed does not have it yet:
-		// fetch before the checkout so moving a pin in adapters.json works on
-		// an existing sibling checkout, not only on a fresh clone.
-		if existed && !runStep([]string{"git", "-C", repoDir, "fetch", "--tags", "--quiet", "origin"}, "", nil) {
-			return false
-		}
-		// A pinned commit may be absent from the checkout's origin: the pin is
-		// in another repository (shen-cl's kernels), or only on a pull request.
-		if isCommitID(ref) && git != "" && !hasCommit(repoDir, ref) &&
-			!runStep([]string{"git", "-C", repoDir, "fetch", "--quiet", git, ref}, "", nil) {
-			return false
-		}
-		if !runStep([]string{"git", "-C", repoDir, "checkout", ref}, "", nil) {
-			return false
-		}
+	if strings.HasPrefix(ref, "-") || strings.HasPrefix(git, "-") {
+		fmt.Fprintln(os.Stderr, "bifrost: invalid git ref or remote")
+		return false
 	}
 	steps := cfg.Build.Steps
 	if len(steps) == 0 {
 		steps = [][]string{cfg.Build.Argv}
 	}
-	for _, step := range steps {
-		argv := make([]string, len(step))
-		for i, x := range step {
-			argv[i] = subTokens(x, map[string]string{"{out}": cfg.Build.Out})
+	commands := make([]kl.Obj, len(steps))
+	for i, argv := range steps {
+		commands[i] = shenStrings(argv)
+	}
+	plan := shenCall("bf.git-plan", kl.MakeString(repoDir), kl.MakeString(git), kl.MakeString(ref), controllerBool(existed), kl.MakeString(cfg.Build.Out), listObjects(commands))
+	for _, row := range kl.ListToSlice(plan) {
+		step := kl.ListToSlice(row)
+		if guard := stringList(step[2]); len(guard) > 0 && exec.Command(guard[0], guard[1:]...).Run() == nil {
+			continue
 		}
-		if !runStep(argv, repoDir, nil) {
+		argv := stringList(step[1])
+		if len(argv) == 0 || !runStep(argv, kl.GetString(step[0]), nil) {
 			return false
 		}
 	}
 	return true
 }
 
-// isCommitID reports whether ref is a full commit ID rather than a name.
 func isCommitID(ref string) bool {
-	if len(ref) != 40 {
-		return false
-	}
-	_, err := hex.DecodeString(ref)
-	return err == nil
-}
-
-func hasCommit(repoDir, id string) bool {
-	return exec.Command("git", "-C", repoDir, "cat-file", "-e", id+"^{commit}").Run() == nil
+	return shenCall("bf.commit-id", kl.MakeString(ref), kl.MakeNumber(0)) == kl.True
 }
 
 // cmdBuild delegates to the Yggdrasil CLI to shake and build an artifact.

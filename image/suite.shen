@@ -76,7 +76,10 @@
                 File (if (= "" (value *bf-registry*))
                          (bf.find-path Caller (append (fs.getenv "BIFROST_ADAPTERS") ["adapters.json"]))
                          (value *bf-registry*))
-                (bf.registry File Caller)))
+                Base (bf.registry File Caller)
+                Fields (map (fn bf.effective) (tl (value *bf-adapters*)))
+                Updated (set *bf-adapters* [object | Fields])
+                Base))
 
 (define bf.ports
   Names -> (map (bf.discover (bf.registry-base)) Names))
@@ -89,3 +92,34 @@
                (cond ((= Leaf "..") (fs.parent Base))
                      ((= Leaf ".") Base)
                      (true (fs.join Base Leaf)))))
+
+\\ Adapter overrides update individual keys inside install and build too.
+(define bf.merge-config
+  [object | Base] [object | Fields] -> [object | (bf.overlay Base Fields)]
+  _ Value -> Value)
+
+(define bf.overlay
+  Base [] -> Base
+  Base [[Key Value] | Rest] ->
+    (let Previous (bf.lookup Key Base [])
+         Tail (bf.filter (/. Pair (not (= Key (hd Pair)))) Base)
+         (bf.overlay [[Key (bf.merge-config Previous Value)] | Tail] Rest)))
+
+(define bf.effective
+  [(@s "_" Name) Data] -> [(cn "_" Name) Data]
+  [Name Raw] ->
+    (let OS (bf.get (bf.get Raw "os_overrides" []) (value *bf-platform*) [object])
+         Config (bf.merge-config Raw OS)
+         Choices (bf.get Config "kernels" [object])
+         Keys (map (fn hd) (tl Choices))
+         Want (bf.environment "SHEN_KERNEL" "")
+         Act (bf.select-kernel (bf.get Config "kernel" "") Keys Want)
+         [Name (bf.config-for Act Config Choices Want)]))
+
+(define bf.config-for
+  keep Config _ _ -> Config
+  unsupported Config _ Want -> [object ["unavailable" Want] ["status" (bf.get Config "status" "?")]]
+  merge Config Choices Want ->
+    (let Override (bf.get Choices Want [object])
+         Base (bf.merge-config Config [object ["kernel" Want]])
+         (bf.merge-config Base Override)))

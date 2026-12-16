@@ -1,4 +1,7 @@
 (define bf.dispatch
+  install [_ | Args] _ -> (bf.port-options Args "" "" "" false "")
+  build [_ | Args] _ -> (bf.build-options Args "" "build" [])
+  env [_ | Args] _ -> (bf.env-options Args (bf.environment "BIFROST_PORTS_ROOT" "") [])
   skills ["skills" | Rest] W -> (bf.skills Rest W)
   launch [Verb | Rest] W -> (bf.launch-options Verb Rest "" "" false [])
   use ["use" "--project" Name] _ -> (bf.pin Name (bf.project))
@@ -50,8 +53,7 @@
 
 (define bf.registered
   -> (let Base (bf.registry-base)
-          Keys (map (fn hd) (tl (value *bf-adapters*)))
-          Names (bf.filter (/. K (not (= (pos K 0) "_"))) Keys)
+          Names (bf.adapter-names)
           (map (bf.discover Base) Names)))
 
 (define bf.launch-options
@@ -117,7 +119,9 @@
   Live [Name Bin] ->
     (let Config (bf.get (value *bf-adapters*) Name [])
          Kernel (if (and Live (not (= Bin ""))) (bf.version Config Bin) (bf.get Config "kernel" ""))
-         Why (bf.concat ["launcher not found (set $" (bf.get Config "env" "?") " or build it)"])
+         Why (if (= "" (bf.get Config "unavailable" ""))
+                  (bf.concat ["launcher not found (set $" (bf.get Config "env" "?") " or build it)"])
+                  (cn "unsupported kernel " (bf.get Config "unavailable" "")))
          [Name Kernel (bf.get Config "status" "") Bin Why]))
 
 (define bf.version
@@ -145,3 +149,6 @@
                Choice (bf.active "" Ports)
                Rows (map (bf.impl-row Live) Ports)
                (bf.print-lines (bf.impl-table (hd Choice) (bf.source (hd (tl Choice))) Live Rows))))
+
+(define bf.adapter-names
+  -> (bf.filter (/. K (not (= (pos K 0) "_"))) (map (fn hd) (tl (value *bf-adapters*)))))

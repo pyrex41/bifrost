@@ -2,7 +2,10 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 func TestShenInstallPlan(t *testing.T) {
@@ -20,6 +23,16 @@ func TestShenInstallPlan(t *testing.T) {
 		method, tools, argv := installPlan("my port", x.override, &spec)
 		if method != x.method || !slices.Equal(tools, x.needs) || !slices.Equal(argv, x.argv) {
 			t.Errorf("%q returned %q %q %q", x.override, method, tools, argv)
+		}
+	}
+}
+
+func TestInstallRecipeSubstitution(t *testing.T) {
+	for _, arg := range []string{"", "{out}", "-o{out}", "a{out}{out}x", "{", "{ou", "{ou{out}", "é{out}"} {
+		out := "folder a/{out}"
+		got := kl.GetString(shenCall("bf.recipe-arg", kl.MakeString(arg), kl.MakeString(out), kl.MakeString("{out}"), kl.MakeString("")))
+		if want := strings.ReplaceAll(arg, "{out}", out); got != want {
+			t.Errorf("%q: got %q want %q", arg, got, want)
 		}
 	}
 }

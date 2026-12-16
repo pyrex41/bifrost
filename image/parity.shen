@@ -61,9 +61,7 @@
   Work Ports C ->
     (let Caller (value *bf-caller*)
          Root (bf.resolve Caller (bf.environment "BIFROST_YGGDRASIL_DIR" "../yggdrasil") "")
-         Path (bf.environment "BIFROST_YGGDRASIL_BIN" (bf.environment "YGGDRASIL_BIN" ""))
-         Ygg (bf.find-path Caller [Path (fs.join Root ".bin/yggdrasil") (fs.join Root "yggdrasil")])
-         Found (if (= Ygg "") (simple-error "missing Yggdrasil launcher") true)
+         Ygg (bf.shaker)
          File (bf.resolve Root (hd (json.parse (bf.get C "shake_files" "[]") [])) "")
          Builds (map (bf.repeat-build Work Ygg File) Ports)
          Name (bf.get C "name" "")
