@@ -1,0 +1,6 @@
+(shen.module
+  (version 1)
+  (name bifrost)
+  (main bf.image-main)
+  (requires process/io json)
+  (sources tc- "cli.shen" "judge.shen" "normalize.shen" "matrix.shen" "run.shen" "data.shen"))

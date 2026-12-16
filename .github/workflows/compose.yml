@@ -2,9 +2,9 @@ name: Shen composition
 
 on:
   push:
-    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/fib.shen", ".github/workflows/compose.yml"]
+    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
   pull_request:
-    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/fib.shen", ".github/workflows/compose.yml"]
+    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
 
 jobs:
   verify:
@@ -89,3 +89,37 @@ jobs:
           grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-wasm --only recursion-fib-file,string-concat,source-form-before-macros > transport.txt
           test "$(grep -Ec '^(recursion-fib-file|string-concat|source-form-before-macros) +PASS +PASS +PASS$' transport.txt)" = 3
+
+  native-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare pinned ports and the dynamic JIT runtime
+        run: |
+          set -euo pipefail
+          field() { awk -F '"' -v key="$1" '$1 == key " = " { print $2 }' compose/tool.lock; }
+          fetch() {
+            local name="$1" version="$2" file="$3" pin="$4"
+            curl -fsSL --max-time 90 --retry 2 "https://github.com/tizoc/$name/releases/download/v$version/$file.tar.gz" -o "$RUNNER_TEMP/$file.tar.gz"
+            echo "$pin  $RUNNER_TEMP/$file.tar.gz" | sha256sum -c -
+            tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/$file.tar.gz"
+          }
+          jit=$(field jit_version)
+          compose=$(field version)
+          fetch shen-jit "$jit" "shen-jit-$jit-linux-x86_64" "$(field jit_linux_x86_64_sha256)"
+          fetch shen-compose "$compose" "shen-compose-$compose-linux-x86_64-static" "$(field linux_x86_64_static_sha256)"
+          echo "COMPOSE=$RUNNER_TEMP/shen-compose-$compose-linux-x86_64-static/shen-compose" >>"$GITHUB_ENV"
+          echo "BIFROST_SHEN_JIT=$RUNNER_TEMP/shen-jit-$jit-linux-x86_64/shen-jit" >>"$GITHUB_ENV"
+          sudo apt-get update -qq
+          sudo apt-get install -y uuid-dev
+          src="$RUNNER_TEMP/scheme"
+          git init -q "$src"
+          git -C "$src" fetch --depth 1 https://github.com/pyrex41/shen-scheme.git "$(jq -r '.["shen-scheme"].install.ref' adapters.json)"
+          git -C "$src" checkout --detach FETCH_HEAD
+          make -C "$src" chez_kernel
+          make -C "$src" fetch-kernel
+          make -C "$src" -j2 all
+          echo "BIFROST_SHEN_SCHEME=$src/_build/bin/shen-scheme" >>"$GITHUB_ENV"
+      - name: Check all two-port verdicts, missing coverage and composed mutation
+        run: image/verify.sh

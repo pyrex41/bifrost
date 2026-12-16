@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+# Resolve the process adapter from the trusted installation directory.
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -R programs "$work/"
+./bifrost-image "$work" "${BIFROST_SHEN_JIT:?absolute JIT path}" "${BIFROST_SHEN_SCHEME:?absolute Scheme path}" "$@"
