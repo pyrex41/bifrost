@@ -256,3 +256,43 @@
   _ _ true -> "output truncated"
   0 false false -> ""
   Code _ _ -> (cn "exit " (str Code)))
+
+\\ Expand placeholders in the template only. Values can contain literal
+\\ placeholder text, whitespace and quotes and still occupy one argument.
+(define bf.starts
+  [] _ -> true
+  [X | Xs] [X | Ys] -> (bf.starts Xs Ys)
+  _ _ -> false)
+
+(define bf.with-launcher
+  Prefix Args -> Args where (bf.starts Prefix Args)
+  Prefix Args -> (append Prefix Args))
+
+(define bf.expand-token
+  "" _ -> ""
+  "{bin}" [Bin | _] -> Bin
+  "{expr}" [_ Expr | _] -> Expr
+  "{file}" [_ _ File _] -> File
+  "{literal}" [_ _ _ Literal] -> Literal
+  (@s "{bin}" S) V -> (cn (hd V) (bf.expand-token S V))
+  (@s "{expr}" S) V -> (cn (hd (tl V)) (bf.expand-token S V))
+  (@s "{file}" S) V -> (cn (hd (tl (tl V))) (bf.expand-token S V))
+  (@s "{literal}" S) V -> (cn (hd (tl (tl (tl V)))) (bf.expand-token S V))
+  (@s Ch S) V -> (cn Ch (bf.expand-token S V)))
+
+(define bf.expand-argv
+  [] _ -> []
+  [X | Xs] Values -> [(bf.expand-token X Values) | (bf.expand-argv Xs Values)])
+
+\\ Missing and explicitly empty templates have distinct meanings.
+(define bf.adapter-args
+  "script" [Bin _ File Literal] [_ Script _ _] -> (bf.expand-argv Script [Bin "{expr}" File Literal])
+  "eval" [Bin Expr | _] [Eval | _] -> (bf.expand-argv Eval [Bin Expr "{file}" "{literal}"])
+  "version" [Bin | _] [Eval _ false _] -> (bf.expand-argv Eval [Bin "(version)" "{file}" "{literal}"])
+  "version" [Bin | _] [_ _ Version _] -> (bf.expand-argv Version [Bin "{expr}" "{file}" "{literal}"])
+  "repl-eof" [Bin | _] [_ _ _ Repl] -> (bf.expand-argv Repl [Bin "{expr}" "{file}" "{literal}"]) where (not (= Repl false))
+  _ [Bin | _] [Eval | _] -> (bf.expand-argv Eval [Bin "{expr}" "{file}" "{literal}"]))
+
+(define bf.adapter-command
+  Mode Values Templates Prefix ->
+    (bf.with-launcher Prefix (bf.adapter-args Mode Values Templates)))

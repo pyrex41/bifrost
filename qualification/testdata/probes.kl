@@ -10,4 +10,8 @@
 (if (= "process timed out" (bf.process-error 0 true false)) true (simple-error "timeout"))
 (if (= "output truncated" (bf.process-error 0 false true)) true (simple-error "truncated"))
 (if (= "" (bf.process-error 0 false false)) true (simple-error "success"))
+(if (= "prefix={bin}" (bf.expand-token "prefix={expr}" (cons "host" (cons "{bin}" (cons "" (cons "" ())))))) true (simple-error "template recursion"))
+(if (bf.jvm-notice "NOTE: Picked up JDK_JAVA_OPTIONS: x") true (simple-error "missing notice"))
+(if (bf.jvm-notice "printed Picked up JAVA_TOOL_OPTIONS: x") (simple-error "dropped user text") true)
+(if (bf.skip-line (cons "42" (cons "BIFROST-SKIP: optional" ()))) true (simple-error "missing skip"))
 (write-byte 75 (value *stoutput*))

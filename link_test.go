@@ -113,3 +113,18 @@ func TestLinkClosure(t *testing.T) {
 		}
 	}
 }
+
+func TestDefinitionBoundaries(t *testing.T) {
+	const first = "(defun first () \"(title)\n(defun bogus () true)\n)))\")"
+	const second = "(defun second () (first))"
+	index := map[string]string{}
+	indexDefinitions(index, first+"\r\n  "+second+"\n")
+	if len(index) != 2 || index["first"] != first || index["second"] != second {
+		t.Fatalf("wrong boundaries: %q", index)
+	}
+	for _, s := range []string{first, second} {
+		if _, err := kl.ReadForm(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+}

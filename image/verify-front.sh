@@ -25,7 +25,7 @@ grep 'shen-jit' banner
 grep -Fx '# bifrost repl on shen-jit (--impl)' source
 cat >fake <<'DRIVER'
 #!/bin/sh
-printf 'test\nrun time: 1\n'
+printf 'Picked up JAVA_TOOL_OPTIONS: x\nNOTE: Picked up JDK_JAVA_OPTIONS: y\nPicked up _JAVA_OPTIONS: z\ntest\nrun time: 1\n'
 exit 7
 DRIVER
 chmod +x fake
@@ -33,7 +33,7 @@ for flag in '' --raw; do
   rc=0
   BIFROST_SHEN_JIT="$PWD/fake" "$runner" eval --impl=shen-jit -e x $flag >actual || rc=$?
   test "$rc" = 7
-  if test -z "$flag"; then printf 'test\n'; else printf 'test\nrun time: 1\n'; fi >expected
+  if test -z "$flag"; then printf 'test\n'; else printf 'Picked up JAVA_TOOL_OPTIONS: x\nNOTE: Picked up JDK_JAVA_OPTIONS: y\nPicked up _JAVA_OPTIONS: z\ntest\nrun time: 1\n'; fi >expected
   diff -u expected actual
 done
 rc=0

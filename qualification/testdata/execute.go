@@ -67,6 +67,9 @@ func main() {
 		probes, err := kl.ReadForms(bytes.NewBufferString(`
 (bf.route (cons "bench" ()))
 (bf.option "samples" (hd (tl (bf.command-flags "bifrost bench" (cons "--samples=0x11" ())))))
+(bf.expand-token "prefix={expr}" (cons "host" (cons "{bin}" (cons "" (cons "" ())))))
+(if (bf.jvm-notice "Picked up _JAVA_OPTIONS: x") "notice" "bad")
+(if (bf.skip-line (cons "42" (cons "BIFROST-SKIP: optional" ()))) "skip" "bad")
 (bf.parity-policy ())
 (bf.parity-policy (cons "same" (cons "same" ())))
 (bf.parity-policy (cons "same" (cons "different" ())))

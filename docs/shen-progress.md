@@ -486,3 +486,18 @@ explicit roots or use the complete reference build.
 `TestLinkClosure` recomputes the reachable definitions independently
 for each root. The reference build continues to load all modules and
 initialize the kernel.
+
+### Adapter commands and output
+
+The compatibility launcher passes templates, arguments and resolved
+script paths to Shen. Missing version and REPL templates differ from
+empty templates. The standalone image uses the same argument expansion
+and launcher prefix rules, with its own path resolution. Values are
+inserted once. The command is never interpreted as a shell string.
+The frozen adapter comparison covers 3,600 combinations including
+quoted filenames, repeated prefixes and tokens within values.
+
+Both profiles discard JVM startup notices for JAVA_TOOL_OPTIONS,
+_JAVA_OPTIONS and JDK_JAVA_OPTIONS in normalized output. Raw output
+retains those lines. The capability marker is recognized only at the
+start of a trimmed line.

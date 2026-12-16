@@ -12,11 +12,6 @@
 
 (set *bf-adapters* (json.parse (read-file-as-string "adapters.json") []))
 
-(define bf.starts
-  [] _ -> true
-  [X | Xs] [X | Ys] -> (bf.starts Xs Ys)
-  _ _ -> false)
-
 (define bf.includes
   _ [] -> false
   X Ys -> true where (bf.starts X Ys)
@@ -31,7 +26,7 @@
   Rev -> (let Text (reverse (bf.strip Rev))
               Trim (bf.strip Text)
               [(bf.concat Text) (bf.concat Trim)
-               (bf.starts (explode "run time:") Trim) false
+               (bf.starts (explode "run time:") Trim)
                (and (bf.starts (explode "(fn ") Trim) (= (hd (reverse Trim)) ")")) (bf.extra Trim (value *bf-prefixes*))]))
 
 (define bf.lines
@@ -46,12 +41,6 @@
 
 (define bf.text
   S -> (bf.join (bf.normalize (bf.lines (explode S) []))))
-
-(define bf.argv
-  [] _ -> []
-  ["{expr}" | Rest] C -> [(bf.get C "expr" "") | (bf.argv Rest C)]
-  ["{file}" | Rest] C -> [(bf.program C) | (bf.argv Rest C)]
-  [X | Rest] C -> [(bf.substitute X C) | (bf.argv Rest C)])
 
 (define bf.command
   "special-hush" "shen-lua" Bin _ _ -> [Bin "-q" "hush.shen"]
@@ -95,7 +84,7 @@
          Norm (hd Pair)
          Want (bf.get (bf.get C "table" []) Name [])
          Marker (bf.get C "marker" "")
-         Eligible (if (bf.skip-line (bf.lines (explode Norm) [])) skipped (hd (tl Pair)))
+         Eligible (if (bf.skip-line (map (/. Row (hd (tl Row))) (bf.lines (explode Norm) []))) skipped (hd (tl Pair)))
          [Norm false Eligible (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) Want]))
 
 (define bf.show-value

@@ -139,15 +139,7 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	}
 
 	if verb == "repl" {
-		tmpl := im.Cfg.Repl
-		if tmpl == nil {
-			tmpl = im.Cfg.Eval
-		}
-		argv := make([]string, len(tmpl))
-		for i, t := range tmpl {
-			argv[i] = subTokens(t, map[string]string{"{bin}": im.Bin})
-		}
-		argv = launcherArgv(im.Cfg, argv)
+		argv := buildArgv(im, aCase{Mode: "repl-eof"}, "")
 		argv = wrapExecutable(argv)
 		fmt.Fprintf(os.Stderr, "# bifrost repl on %s (%s)\n", name, source)
 		cmd := exec.Command(argv[0], argv[1:]...)

@@ -46,19 +46,48 @@ func loadControllerFile(file string) {
 // Only generated defuns enter the index. TestDefinitionIndex checks every
 // boundary against the complete KLambda reader, including multiline strings.
 func indexDefinitions(index map[string]string, data string) {
-	const prefix = "(defun "
-	for data != "" {
-		form, _, more := strings.Cut(data, "\n"+prefix)
-		raw, def := strings.CutPrefix(form, prefix)
-		name, _, ok := strings.Cut(raw, " ")
-		if !def || !ok || name == "" || index[name] != "" {
-			panic("invalid controller definition: " + name)
+	// KLambda strings end at the next double quote, even across lines.
+	start, depth, quoted := 0, 0, false
+	for i, ch := range data {
+		if ch == '"' {
+			if depth == 0 {
+				panic("unexpected top-level controller string")
+			}
+			quoted = !quoted
+			continue
 		}
-		index[name] = form
-		if !more {
-			return
+		if quoted {
+			continue
 		}
-		data = data[len(form)+1:]
+		switch ch {
+		case '(':
+			if depth == 0 {
+				start = i
+			}
+			depth++
+		case ')':
+			if depth == 0 {
+				panic("unexpected closing parenthesis")
+			}
+			depth--
+			if depth != 0 {
+				continue
+			}
+			form := data[start : i+1]
+			raw, def := strings.CutPrefix(form, "(defun ")
+			name, _, ok := strings.Cut(raw, " ")
+			if !def || !ok || name == "" || index[name] != "" {
+				panic("invalid controller definition: " + name)
+			}
+			index[name] = form
+		default:
+			if depth == 0 && ch != ' ' && ch != '\n' && ch != '\r' && ch != '\t' {
+				panic("unexpected top-level controller data")
+			}
+		}
+	}
+	if depth != 0 || quoted {
+		panic("incomplete controller definition")
 	}
 }
 

@@ -42,12 +42,6 @@
   (@s C X) -> (bf.concat ["c" "#34;" (bf.literal-body X)]) where (= C (n->string 34))
   (@s C X) -> (cn C (bf.literal-body X)))
 
-(define bf.substitute
-  "" _ -> ""
-  (@s "{literal}" X) C -> (let File (bf.program C)
-                             (cn (bf.quoted (bf.literal-body File)) (bf.substitute X C)))
-  (@s Ch X) C -> (cn Ch (bf.substitute X C)))
-
 (define bf.program
   C -> (bf.resolve (value *bf-programs*) (bf.get C "program" "") ""))
 
@@ -94,11 +88,6 @@
 
 (define bf.bucket-text
   Mode [Value Names] -> (bf.concat [(bf.show-value Mode Value) " <- " (bf.separate "," Names)]))
-
-(define bf.skip-line
-  [] -> false
-  [[_ (@s "BIFROST-SKIP:" _) | _] | _] -> true
-  [_ | Rest] -> (bf.skip-line Rest))
 
 (define bf.participated
   [_ _ skipped | _] -> false
