@@ -24,6 +24,17 @@ jobs:
           go-version: "1.27.x"
       - name: Build
         run: go build -o bifrost_bin ./...
+      - name: Install from the populated module cache and run outside the checkout
+        shell: bash
+        run: |
+          set -eu
+          export GOPROXY=off GOTOOLCHAIN=local GOBIN="$RUNNER_TEMP/bin"
+          go install .
+          cd "$RUNNER_TEMP"
+          "$GOBIN/bifrost" --list >listing
+          grep -F int-mul listing
+          "$GOBIN/bifrost" skills list >skills.txt
+          grep '^shen-review ' skills.txt
       - name: Vet
         run: go vet ./...
       - name: Test
