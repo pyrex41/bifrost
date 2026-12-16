@@ -1,0 +1,96 @@
+
+==============================================================================
+BIFROST MATRIX  (impl x case)
+==============================================================================
+case                            shen-scheme shen-jit    verdict
+---------------------------------------------------------------
+int-mul                         PASS        PASS        PASS
+int-div-exact                   PASS        PASS        PASS
+int-div-to-float                PASS        PASS        PASS
+float-add-clean                 PASS        PASS        PASS
+float-add-imprecise             PASS        PASS        PASS
+subtraction                     PASS        PASS        PASS
+comparison                      PASS        PASS        PASS
+eval-prints-value               PASS        PASS        PASS
+version-expr-42.2               ----        ----        PASS
+version-banner-contains         ----        ----        PASS
+stdin-eof-clean-exit            PASS        PASS        PASS
+version-expr-43.1               ----        ----        PASS
+version-probe-43.1              ----        ----        PASS
+version-expr-43.2               ----        ----        PASS
+version-probe-43.2              ----        ----        PASS
+version-expr-43.4               ----        ----        PASS
+version-probe-43.4              ----        ----        PASS
+version-expr-43.6               ----        ----        PASS
+version-probe-43.6              ----        ----        PASS
+version-expr-43.7               PASS        PASS        PASS
+version-probe-43.7              PASS        PASS        PASS
+closure-simple                  PASS        PASS        PASS
+closure-curried                 PASS        PASS        PASS
+fix-point                       PASS        PASS        PASS
+recursion-fib-file              PASS        PASS        PASS
+tail-call-countdown             PASS        PASS        PASS
+bounded-tail-sum-file           PASS        PASS        PASS
+trap-error-operand-raises       PASS        PASS        PASS
+trap-error-value-uses-exn       PASS        PASS        PASS
+freeze-thaw                     PASS        PASS        PASS
+freeze-in-lambda                PASS        PASS        PASS
+trap-cps-script                 PASS        PASS        PASS
+hush-file-write                 DVRG        DVRG        DIVERGE
+load-toplevel-echo              PASS        PASS        PASS
+bigint-2pow53-plus-1            PASS        PASS        PASS
+bigint-2pow63-ordered           DVRG        DVRG        DIVERGE
+eq-int-float                    PASS        PASS        PASS
+eq-nil                          PASS        PASS        PASS
+eq-true-intern-true             PASS        PASS        PASS
+eq-false-intern-false           PASS        PASS        PASS
+boolean-intern-true             PASS        PASS        PASS
+symbol-intern-true              PASS        PASS        PASS
+hash-agrees-with-equality       PASS        PASS        PASS
+trap-error-catches              PASS        PASS        PASS
+trap-error-message              PASS        PASS        PASS
+error-message-head              PASS        PASS        PASS
+int-div-zero                    PASS        PASS        PASS
+lineread-eof-no-newline         PASS        PASS        PASS
+read-eof-no-newline             PASS        PASS        PASS
+source-form-before-macros       PASS        PASS        PASS
+namespace-externals-expression  PASS        PASS        PASS
+append                          PASS        PASS        PASS
+reverse                         PASS        PASS        PASS
+map-square                      PASS        PASS        PASS
+length                          PASS        PASS        PASS
+string-concat                   PASS        PASS        PASS
+tlstr                           PASS        PASS        PASS
+string-to-n                     PASS        PASS        PASS
+n-to-string                     PASS        PASS        PASS
+integer-int                     PASS        PASS        PASS
+integer-float-integral          PASS        PASS        PASS
+integer-float-frac              PASS        PASS        PASS
+boolean-true                    PASS        PASS        PASS
+boolean-number                  PASS        PASS        PASS
+symbol-not-boolean              PASS        PASS        PASS
+symbol-ident                    PASS        PASS        PASS
+empty-nil                       PASS        PASS        PASS
+empty-cons                      PASS        PASS        PASS
+not-false                       PASS        PASS        PASS
+variable-upper                  PASS        PASS        PASS
+variable-lower                  PASS        PASS        PASS
+element-yes                     PASS        PASS        PASS
+element-no                      PASS        PASS        PASS
+prolog-grandparent              PASS        PASS        PASS
+put-get-property-vector         PASS        PASS        PASS
+tuple-fst                       PASS        PASS        PASS
+tuple-snd                       PASS        PASS        PASS
+tuple?                          PASS        PASS        PASS
+tuple-not-vector                PASS        PASS        PASS
+vector-limit                    PASS        PASS        PASS
+vector-roundtrip                PASS        PASS        PASS
+hdstr                           PASS        PASS        PASS
+---------------------------------------------------------------
+
+KNOWN DIVERGENCES (documented differences; do NOT fail the run):
+  * hush-file-write: KNOWN DIVERGENCE [kernel-hush-silences-files]: empty <- shen-jit; written <- shen-scheme
+  * bigint-2pow63-ordered: KNOWN DIVERGENCE [platform-integer-precision]: "false" <- shen-jit; "true" <- shen-scheme
+
+SUMMARY: 80 pass, 2 diverge (known), 0 FAIL  across 2 impls
+==============================================================================

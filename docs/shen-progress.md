@@ -125,3 +125,15 @@ process adapter, fixtures and a shell launcher. The image performs two
 extra identity checks and reports only executed cases. The small sample
 does not isolate process overhead or establish a throughput difference.
 This run predates the shared hush verdict and cleanup fix.
+
+## Shared report rendering
+
+The image and the default executable both call the report and listing
+functions in shen/matrix.shen. On macOS arm64 the full two-port text
+matrix matched the original cc1a376 report byte for byte. I parsed the
+first JSON object from each executable's --json output using Python's
+JSONDecoder.raw_decode. All 82 case objects, available ports and skipped
+ports matched with JIT 0.16 and Scheme 9aa804e. JSON whitespace and key
+ordering differ. The ten other-kernel rows remain visible for compatibility.
+The independent verdict fixture and the JSON participation count require
+72 cases with both ports. An all-skipped selection fails in the image.

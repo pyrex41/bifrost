@@ -10,7 +10,9 @@ export BIFROST_SHEN_JIT=/absolute/path/to/shen-jit
 export BIFROST_SHEN_SCHEME=/absolute/path/to/shen-scheme
 image/build.sh /tmp/bifrost-app
 /tmp/bifrost-app/bifrost
-/tmp/bifrost-app/bifrost int-mul recursion-fib-file
+/tmp/bifrost-app/bifrost --impls shen-jit,shen-scheme --only int-mul,recursion-fib-file
+/tmp/bifrost-app/bifrost --list --heavy
+/tmp/bifrost-app/bifrost --verdicts
 image/verify.sh
 ```
 
@@ -29,5 +31,11 @@ original cc1a376 runner on JIT 0.16 and Scheme 9aa804e. It includes the
 two heavy parity cases. The verifier requires the exact sequence, rejects
 a repeated host and a missing selector, and checks the wrong Fibonacci
 result produced by the fault layer. The full Go CLI remains the default
-for other hosts, suites, heavy cases, report formats and other commands.
-This image uses its own simple case-name selection interface.
+for other hosts, suites, heavy cases and other commands. The --json
+option writes a compact JSON object before the matrix. Verification
+uses jq to check the per-port observations and participation counts.
+The default text report matches the original matrix in matrix.txt,
+including ten rows marked ---- for other kernels. Its historical summary
+counts those rows as passes. Use --verdicts for the executed cases only.
+The image requires both ports. Supplying case names as positional arguments
+also selects the compact verdict format.

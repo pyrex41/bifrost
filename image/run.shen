@@ -64,9 +64,9 @@
     (let Raw (buffer.string (process.output-bytes R))
          Ok (process.success? R)
          (cond ((not Ok) (error "child failed ~A" (buffer.string (process.error-bytes R))))
-               ((= Mode "repl-eof") ["" true])
+               ((= Mode "repl-eof") [(bf.text Raw) true])
                ((= Mode "special-hush") [(if (= "" (read-file-as-string Path)) "empty" "written") true])
-               ((= Mode "version") [Raw (bf.includes (explode (bf.get C "contains" "")) (explode Raw))])
+               ((= Mode "version") [(bf.text Raw) (bf.includes (explode (bf.get C "contains" "")) (explode Raw))])
                (true [(bf.text Raw) true]))))
 
 (define bf.run-port
@@ -84,19 +84,27 @@
          Want (bf.get (bf.get C "table" []) Name (if (= Mode "special-hush") missing Norm))
          [Norm false (hd (tl Pair)) true (not (= Want Norm))]))
 
-(define bf.result
-  "special-hush" Rows C -> (hd (bf.judge "hush" "" (not (= "" (bf.get C "known_divergence" ""))) Rows))
-  _ Rows C -> (hd (bf.judge (bf.get C "expect" "") (bf.get C "golden" "")
-                     (not (= "" (bf.get C "known_divergence" ""))) Rows)))
+(define bf.show-value
+  "special-hush" X -> X
+  _ X -> (json.stringify X []))
+
+(define bf.image-detail
+  "PASS" _ _ -> ""
+  "DIVERGE" C [[Scheme | _] [Jit | _]] ->
+    (let Mode (bf.get C "mode" "")
+         (bf.concat ["KNOWN DIVERGENCE [" (bf.get C "known_divergence" "") "]: "
+            (bf.show-value Mode Jit) " <- shen-jit; " (bf.show-value Mode Scheme) " <- shen-scheme"]))
+  _ _ Rows -> (make-string "~A" Rows))
 
 (define bf.image-case
   Ports Work C ->
    (let Name (bf.get C "name" "")
+        Mode (bf.get C "mode" "")
+        Expect (if (= Mode "special-hush") "hush" (bf.get C "expect" ""))
         Rows (map (/. P (bf.run-port P C Work)) Ports)
-        Status (bf.result (bf.get C "mode" "") Rows C)
-        Print (output "~A ~A~%" Status Name)
-        Detail (if (= Status "FAIL") (output "~A~%" Rows) [])
-        [Name Status]))
+        Answer (bf.judge Expect (bf.get C "golden" "") (not (= "" (bf.get C "known_divergence" ""))) Rows)
+        Status (hd Answer)
+        [[Name (bf.size Name) Status (bf.last Answer) (bf.image-detail Status C Rows)] (map (/. X (hd X)) Rows)]))
 
 (define bf.require-port
   Bin Token ->
@@ -107,24 +115,6 @@
                   (bf.includes (explode Token) (explode Banner)))
              true (error "unexpected host ~A for ~A" Banner Token))))
 
-(define bf.image-main
-  -> (bf.image-run (tl (value *argv*))))
-
-(define bf.image-run
-  [Work Jit Scheme | Only] ->
-   (let J (bf.require-port Jit "shen-jit")
-        S (bf.require-port Scheme "chez-scheme")
-        Ports [["shen-jit" Jit] ["shen-scheme" Scheme]]
-        Cases (bf.filter (/. C (and (not (bf.get C "heavy" false))
-                     (and (element? "43.7" (bf.get C "kernels" ["43.7"]))
-                          (or (= Only []) (element? (bf.get C "name" "") Only))))) (value *bf-corpus*))
-        Valid (if (or (= Only []) (= (length Only) (length Cases))) true
-                  (simple-error "unknown, repeated or unavailable case"))
-        Rows (map (/. C (bf.image-case Ports Work C)) Cases)
-        Summary (bf.summary Rows 0 [] [])
-        Report (output "Executed ~A cases on two ports~%" (length Rows))
-        (if (or (= Rows []) (not (= [] (bf.last Summary)))) (simple-error "matrix failed") done)))
-
 (define bf.filter
   _ [] -> []
   P [X | Xs] -> [X | (bf.filter P Xs)] where (P X)
@@ -133,3 +123,108 @@
 (define bf.last
   [X] -> X
   [_ | Xs] -> (bf.last Xs))
+
+(define bf.size S -> (length (explode S)))
+
+(define bf.csv
+  "" Part -> [(bf.trim Part)]
+  (@s "," Rest) Part -> [(bf.trim Part) | (bf.csv Rest "")]
+  (@s C Rest) Part -> (bf.csv Rest (cn Part C)))
+
+(define bf.trim
+  S -> (bf.concat (bf.strip (reverse (bf.strip (reverse (explode S)))))))
+
+(define bf.image-main
+  -> (bf.image-args (tl (value *argv*))))
+
+(define bf.image-args
+  [Work Jit Scheme | Args] ->
+    (bf.options Args Work [["shen-scheme" Scheme] ["shen-jit" Jit]] [] matrix false))
+
+(define bf.options
+  [] W Ports Only Format Heavy -> (bf.image-run W Ports Only Format Heavy)
+  ["--json" | Xs] W P O _ H -> (bf.options Xs W P O json H)
+  [(@s "--only=" Names) | Xs] W P O F H -> (bf.options ["--only" Names | Xs] W P O F H)
+  [(@s "--impls=" Names) | Xs] W P O F H -> (bf.options ["--impls" Names | Xs] W P O F H)
+  ["--list" | Xs] W P O _ H -> (bf.options Xs W P O listing H)
+  ["--verdicts" | Xs] W P O _ H -> (bf.options Xs W P O verdicts H)
+  ["--heavy" | Xs] W P O F _ -> (bf.options Xs W P O F true)
+  ["--only" Names | Xs] W P _ F H -> (bf.options Xs W P (bf.csv Names "") F H)
+  ["--impls" Names | Xs] W P O F H ->
+    (let Pair (bf.csv Names "")
+         (if (or (= Pair ["shen-jit" "shen-scheme"]) (= Pair ["shen-scheme" "shen-jit"]))
+             (bf.options Xs W P O F H)
+             (simple-error "image requires distinct JIT and Scheme ports")))
+  [(@s "--" X) | _] _ _ _ _ _ -> (error "unsupported option --~A" X)
+  Names W P [] _ H -> (bf.image-run W P Names verdicts H)
+  _ _ _ _ _ _ -> (simple-error "unexpected arguments"))
+
+(define bf.list-input
+  C -> (let Name (bf.get C "name" "") Mode (bf.get C "mode" "")
+            [Name (bf.size Name) Mode (bf.size Mode) (bf.get C "expect" "") (bf.get C "heavy" false)]))
+
+(define bf.port-input
+  [Name Bin] -> [Name (bf.size Name) Bin true])
+
+(define bf.print-lines
+  [] -> done
+  [S | Xs] -> (do (output "~A~%" S) (bf.print-lines Xs)))
+
+(define bf.compatible
+  C -> (element? "43.7" (bf.get C "kernels" ["43.7"])))
+
+(define bf.row
+  W Ports C -> (bf.image-case Ports W C) where (bf.compatible C)
+  _ _ C -> (let Name (bf.get C "name" "") [[Name (bf.size Name) "PASS" ["SKIP" "SKIP"] "skipped: no matching kernels"] []]))
+
+(define bf.brief
+  [Name _ Status _ Detail] -> (do (output "~A ~A~%" Status Name)
+     (if (= Status "FAIL") (output "~A~%" Detail) done)))
+
+(define bf.image-report
+  verdicts _ Rows [Failures _] ->
+    (do (map (fn bf.brief) Rows)
+        (output "Executed ~A cases on two ports~%" (length Rows))
+        (if (= Failures 0) done (simple-error "matrix failed")))
+  matrix _ _ [Failures Lines] ->
+    (do (bf.print-lines Lines) (if (= Failures 0) done (simple-error "matrix failed"))))
+
+(define bf.dispatch-report
+  listing _ Ports Cases -> (bf.print-lines (bf.listing (map (fn bf.port-input) Ports) (map (fn bf.list-input) Cases)))
+  F W [[SchemeName Scheme] [JitName Jit]] Cases ->
+   (let J (bf.require-port Jit "shen-jit")
+        S (bf.require-port Scheme "chez-scheme")
+        Ports [[SchemeName Scheme] [JitName Jit]]
+        Active (bf.filter (fn bf.compatible) Cases)
+        Valid (if (= Active []) (simple-error "no eligible cases") true)
+        Records (map (bf.row W Ports) (if (= F verdicts) Active Cases))
+        Json (if (= F json) (bf.json-report Ports Records) [])
+        Rows (map (/. Record (hd Record)) Records)
+        Table (bf.table (map (fn bf.port-input) Ports) Rows [])
+        (bf.image-report (if (= F json) matrix F) Ports Rows Table)))
+
+(define bf.image-run
+  _ _ _ F true -> (simple-error "heavy execution requires the parity runner") where (not (= F listing))
+  W Ports Only F Heavy ->
+   (let Cases (bf.filter (/. C (and (or Heavy (not (bf.get C "heavy" false)))
+                     (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-corpus*))
+        Valid (if (or (= Only []) (= (length Only) (length Cases))) true
+                  (simple-error "unknown, repeated or unavailable case"))
+        (bf.dispatch-report F W Ports Cases)))
+
+(define bf.json-cells
+  _ _ [] -> []
+  [[Port _] | Ps] [Status | Ss] [Norm | Ns] ->
+    [[Port [object ["status" Status] ["norm" Norm]]] | (bf.json-cells Ps Ss Ns)])
+
+(define bf.json-case
+  Ports [[Name _ Verdict Cells Detail] Norms] ->
+    [Name [object ["verdict" Verdict] ["detail" Detail]
+                  ["impls" [object | (bf.json-cells Ports Cells Norms)]]]])
+
+(define bf.json-report
+  Ports Records ->
+   (output "~A~%" (json.stringify
+     [object ["available" (map (/. P (hd P)) Ports)]
+             ["cases" [object | (map (bf.json-case Ports) Records)]]
+             ["skipped" [object]]] [])))

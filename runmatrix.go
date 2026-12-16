@@ -76,16 +76,6 @@ func selectCases(raw []aCase, heavy bool, only []string) []aCase {
 	return selected
 }
 
-func matrixSummary(cases []aCase, results map[string]caseResult) (int, []string, []string) {
-	rows := kl.Nil
-	for i := len(cases) - 1; i >= 0; i-- {
-		name := cases[i].Name
-		rows = kl.Cons(shenStrings([]string{name, results[name].Verdict}), rows)
-	}
-	summary := kl.ListToSlice(shenCall("bf.summary", rows, kl.MakeNumber(0), kl.Nil, kl.Nil))
-	return int(kl.GetNumber(summary[0])), stringList(summary[1]), stringList(summary[2])
-}
-
 func executeCases(cases []aCase, available map[string]Impl, s suite, programsDir string, shake bool) map[string]caseResult {
 	out := map[string]caseResult{}
 	for _, c := range cases {
@@ -116,81 +106,38 @@ func skipNote(available map[string]Impl, detail string) caseResult {
 	return caseResult{PerImpl: results, Verdict: "PASS", Detail: "SKIPPED: " + detail}
 }
 
-var sym = map[string]string{"PASS": "PASS", "FAIL": "FAIL", "DIVERGE": "DVRG", "SKIP": "----"}
+func textWidth(s string) kl.Obj { return kl.MakeNumber(float64(len(s))) }
+
+func renderMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) (int, []string) {
+	var names []string
+	var ports, rows, missing []kl.Obj
+	for _, name := range implOrder {
+		if _, ok := available[name]; ok {
+			names = append(names, name)
+			ports = append(ports, listObjects([]kl.Obj{kl.MakeString(name), textWidth(name)}))
+		}
+	}
+	for _, c := range cases {
+		result := results[c.Name]
+		cells := make([]string, len(names))
+		for i, n := range names {
+			if r := result.PerImpl[n]; r != nil {
+				cells[i] = r.Status
+			}
+		}
+		rows = append(rows, listObjects([]kl.Obj{kl.MakeString(c.Name), textWidth(c.Name), kl.MakeString(result.Verdict), shenStrings(cells), kl.MakeString(result.Detail)}))
+	}
+	for _, name := range sortedSkip(skipped) {
+		missing = append(missing, shenStrings([]string{name, skipped[name]}))
+	}
+	table := kl.ListToSlice(shenCall("bf.table", listObjects(ports), listObjects(rows), listObjects(missing)))
+	return int(kl.GetNumber(table[0])), stringList(table[1])
+}
 
 func printMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) int {
-	var impls []string
-	for _, n := range implOrder {
-		if _, ok := available[n]; ok {
-			impls = append(impls, n)
-		}
-	}
-	namew := len("case")
-	for _, c := range cases {
-		if len(c.Name) > namew {
-			namew = len(c.Name)
-		}
-	}
-	namew += 2
-	colw := 10
-	for _, i := range impls {
-		if len(i)+1 > colw {
-			colw = len(i) + 1
-		}
-	}
-	pad := func(s string, w int) string {
-		if len(s) >= w {
-			return s
-		}
-		return s + strings.Repeat(" ", w-len(s))
-	}
-	fmt.Println("\n" + strings.Repeat("=", 78))
-	fmt.Println("BIFROST MATRIX  (impl x case)")
-	fmt.Println(strings.Repeat("=", 78))
-	header := pad("case", namew)
-	for _, i := range impls {
-		header += pad(i, colw)
-	}
-	header += "verdict"
-	fmt.Println(header)
-	fmt.Println(strings.Repeat("-", len(header)))
-	for _, c := range cases {
-		res := results[c.Name]
-		row := pad(c.Name, namew)
-		for _, i := range impls {
-			st := "SKIP"
-			if r, ok := res.PerImpl[i]; ok && r.Status != "" {
-				st = r.Status
-			}
-			row += pad(sym[st], colw)
-		}
-		row += res.Verdict
-		fmt.Println(row)
-	}
-	fmt.Println(strings.Repeat("-", len(header)))
-
-	if len(skipped) > 0 {
-		fmt.Println("\nSKIPPED IMPLEMENTATIONS (launcher not found; reported, not failed):")
-		for _, n := range sortedSkip(skipped) {
-			fmt.Printf("  - %s: %s\n", n, skipped[n])
-		}
-	}
-	npass, divs, fails := matrixSummary(cases, results)
-	if len(divs) > 0 {
-		fmt.Println("\nKNOWN DIVERGENCES (documented differences; do NOT fail the run):")
-		for _, n := range divs {
-			fmt.Printf("  * %s: %s\n", n, results[n].Detail)
-		}
-	}
-	if len(fails) > 0 {
-		fmt.Println("\nFAILURES:")
-		for _, n := range fails {
-			fmt.Printf("  ! %s: %s\n", n, results[n].Detail)
-		}
-	}
-	fmt.Printf("\nSUMMARY: %d pass, %d diverge (known), %d FAIL  across %d impls\n", npass, len(divs), len(fails), len(impls))
-	fmt.Println(strings.Repeat("=", 78))
-	return len(fails)
+	failures, lines := renderMatrix(cases, results, available, skipped)
+	fmt.Println(strings.Join(lines, "\n"))
+	return failures
 }
 
 func sortedSkip(m map[string]string) []string {
@@ -259,23 +206,22 @@ func runMatrix(args []string) int {
 		if *suitePath != "" {
 			fmt.Printf("Suite: %s  (root %s)\n\n", s.Name, s.Root)
 		}
-		fmt.Println("Implementations:")
+		var ports, rows []kl.Obj
+		addPort := func(n, path string, ok bool) {
+			ports = append(ports, listObjects([]kl.Obj{kl.MakeString(n), textWidth(n), kl.MakeString(path), controllerBool(ok)}))
+		}
 		for _, n := range a.names() {
 			if im, ok := available[n]; ok {
-				fmt.Printf("  [available] %-12s %s\n", n, im.Bin)
+				addPort(n, im.Bin, true)
 			}
 		}
 		for _, n := range sortedSkip(skipped) {
-			fmt.Printf("  [skipped]   %-12s %s\n", n, skipped[n])
+			addPort(n, skipped[n], false)
 		}
-		fmt.Printf("\nCases (%d):\n", len(cases))
 		for _, c := range cases {
-			tag := ""
-			if c.Heavy {
-				tag = " [heavy]"
-			}
-			fmt.Printf("  %-26s %-8s %s%s\n", c.Name, c.Mode, c.Expect, tag)
+			rows = append(rows, listObjects([]kl.Obj{kl.MakeString(c.Name), textWidth(c.Name), kl.MakeString(c.Mode), textWidth(c.Mode), kl.MakeString(c.Expect), controllerBool(c.Heavy)}))
 		}
+		fmt.Println(strings.Join(stringList(shenCall("bf.listing", listObjects(ports), listObjects(rows))), "\n"))
 		return 0
 	}
 

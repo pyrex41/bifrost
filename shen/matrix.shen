@@ -17,3 +17,111 @@
   [[_ "PASS"] | Rows] Pass Div Fail -> (bf.summary Rows (+ Pass 1) Div Fail)
   [[Name "DIVERGE"] | Rows] Pass Div Fail -> (bf.summary Rows Pass [Name | Div] Fail)
   [[Name _] | Rows] Pass Div Fail -> (bf.summary Rows Pass Div [Name | Fail]))
+
+\\ Text report shared by the native launcher and the saved image.
+\\ Names carry byte widths to preserve alignment for project-defined names.
+(define bf.width
+  [] N -> N
+  [[_ Size | _] | Xs] N -> (bf.width Xs (if (> Size N) Size N)))
+
+(define bf.repeat
+  _ N -> "" where (<= N 0)
+  S N -> (bf.chunks S N S 1))
+
+(define bf.chunks
+  _ N Chunk N -> Chunk
+  S N Chunk Size -> (bf.chunks S N (cn Chunk Chunk) (* 2 Size)) where (<= (* 2 Size) N)
+  S N Chunk Size -> (cn Chunk (bf.repeat S (- N Size))))
+
+(define bf.pad
+  S Size W -> (cn S (bf.repeat " " (- W Size))))
+
+(define bf.headings
+  [] _ -> "verdict"
+  [[Name Size | _] | Xs] W -> (cn (bf.pad Name Size W) (bf.headings Xs W)))
+
+(define bf.cell
+  "DIVERGE" -> "DVRG"
+  "SKIP" -> "----"
+  "" -> "----"
+  X -> X)
+
+(define bf.columns
+  [] _ -> ""
+  [X | Xs] W -> (cn (bf.pad (bf.cell X) 4 W) (bf.columns Xs W)))
+
+(define bf.table-rows
+  [] _ _ -> []
+  [[Name Size Verdict Cells _] | Xs] N W ->
+    [(bf.concat [(bf.pad Name Size N) (bf.columns Cells W) Verdict]) | (bf.table-rows Xs N W)])
+
+(define bf.details
+  [] _ _ -> []
+  [[Name _ V _ Detail] | Xs] V Mark ->
+    [(bf.concat [Mark Name ": " Detail]) | (bf.details Xs V Mark)]
+  [_ | Xs] V Mark -> (bf.details Xs V Mark))
+
+(define bf.section
+  _ [] -> []
+  Title Lines -> ["" Title | Lines])
+
+(define bf.skipped
+  [] -> []
+  [[Name Why] | Xs] -> [(bf.concat ["  - " Name ": " Why]) | (bf.skipped Xs)])
+
+(define bf.status-rows
+  [] -> []
+  [[Name _ V | _] | Xs] -> [[Name V] | (bf.status-rows Xs)])
+
+(define bf.footer
+  Count [Pass Div Fail] ->
+    (bf.concat ["SUMMARY: " (str Pass) " pass, " (str (length Div))
+                " diverge (known), " (str (length Fail)) " FAIL  across " (str Count) " impls"]))
+
+(define bf.complete
+  [] -> []
+  [[Name Size "" Cells Detail] | Xs] ->
+    [[Name Size "FAIL" Cells Detail] | (bf.complete Xs)]
+  [Row | Xs] -> [Row | (bf.complete Xs)])
+
+(define bf.table
+  Ports Input Skipped ->
+    (let Rows (bf.complete Input)
+         N (+ 2 (bf.width Rows 4))
+         W (+ 1 (bf.width Ports 9))
+         Count (length Ports)
+         Bar (bf.repeat "=" 78)
+         Line (bf.repeat "-" (+ N (+ (* W Count) 7)))
+         Header (cn (bf.pad "case" 4 N) (bf.headings Ports W))
+         Summary (bf.summary (bf.status-rows Rows) 0 [] [])
+         Missing (bf.section "SKIPPED IMPLEMENTATIONS (launcher not found; reported, not failed):"
+                             (bf.skipped Skipped))
+         Div (bf.section "KNOWN DIVERGENCES (documented differences; do NOT fail the run):"
+                         (bf.details Rows "DIVERGE" "  * "))
+         Fail (bf.details Rows "FAIL" "  ! ")
+         Tail (append Missing (append Div (append (bf.section "FAILURES:" Fail)
+                       ["" (bf.footer Count Summary) Bar])))
+         [(length Fail) ["" Bar "BIFROST MATRIX  (impl x case)" Bar Header Line
+                           | (append (bf.table-rows Rows N W) [Line | Tail])]]))
+
+(define bf.list-row
+  [Name N Mode M Expect Heavy] ->
+   (bf.concat ["  " (bf.pad Name N 26) " " (bf.pad Mode M 8) " " Expect
+               (if Heavy " [heavy]" "")]))
+
+(define bf.list-port
+  [Name N Path true] -> (bf.concat ["  [available] " (bf.pad Name N 12) " " Path])
+  [Name N Why false] -> (bf.concat ["  [skipped]   " (bf.pad Name N 12) " " Why]))
+
+(define bf.list-ports
+  [] -> []
+  [X | Xs] -> [(bf.list-port X) | (bf.list-ports Xs)])
+
+(define bf.list-rows
+  [] -> []
+  [X | Xs] -> [(bf.list-row X) | (bf.list-rows Xs)])
+
+(define bf.listing
+  Ports Rows -> ["Implementations:" |
+     (append (bf.list-ports Ports)
+        ["" (bf.concat ["Cases (" (str (length Rows)) "):"]) | (bf.list-rows Rows)])])

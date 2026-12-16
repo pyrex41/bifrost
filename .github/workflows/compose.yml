@@ -115,8 +115,11 @@ jobs:
           fetch shen-compose "$compose" "shen-compose-$compose-linux-x86_64-static" "$(field linux_x86_64_static_sha256)"
           echo "COMPOSE=$RUNNER_TEMP/shen-compose-$compose-linux-x86_64-static/shen-compose" >>"$GITHUB_ENV"
           echo "BIFROST_SHEN_JIT=$RUNNER_TEMP/shen-jit-$jit-linux-x86_64/shen-jit" >>"$GITHUB_ENV"
-          sudo apt-get update -qq
-          sudo apt-get install -y uuid-dev
+          if ! dpkg-query -W -f='${Status}' uuid-dev 2>/dev/null | grep -qx 'install ok installed'; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${sources[@]}" update -qq
+            sudo apt-get "${sources[@]}" install -y uuid-dev
+          fi
           src="$RUNNER_TEMP/scheme"
           git init -q "$src"
           git -C "$src" fetch --depth 1 https://github.com/pyrex41/shen-scheme.git "$(jq -r '.["shen-scheme"].install.ref' adapters.json)"
