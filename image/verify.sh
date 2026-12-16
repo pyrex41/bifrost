@@ -6,6 +6,7 @@ trap 'rm -rf "$work"' EXIT
 image/build.sh "$work/a"
 image/build.sh "$work/b"
 cmp "$work/a/bifrost-image" "$work/b/bifrost-image"
+sh image/verify-front.sh "$work/a/bifrost" "$work"
 sh image/verify-suite.sh "$work/a/bifrost" "$work"
 "$work/a/bifrost" --json --impls=shen-jit,shen-scheme >"$work/report"
 head -n 1 "$work/report" | jq -e '

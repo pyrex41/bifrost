@@ -91,3 +91,24 @@ The three.txt fixture records the default CLI's three-port matrix at
 0d331d9. With Wasm configured, verify-parity.sh compares that text,
 requires 215 participating cells, and verifies the three-host repeated
 shake. Wasm script output must end with the adapter completion marker.
+
+## Running a single implementation
+
+The standalone image also supports the following commands.
+
+```sh
+/tmp/bifrost-app/bifrost impls --versions
+/tmp/bifrost-app/bifrost eval --impl shen-jit -e '(+ 2 3)'
+/tmp/bifrost-app/bifrost run programs/fib.shen --impl shen-scheme
+/tmp/bifrost-app/bifrost repl --impl shen-jit
+/tmp/bifrost-app/bifrost use --project shen-jit
+```
+
+The last command writes .bifrost-impl in the caller directory. Without
+--project the pin uses XDG_CONFIG_HOME/bifrost/impl or ~/.config/bifrost/impl.
+An explicit --impl takes priority over the project and global pins.
+The command router, active port selection, normalization and impls table
+are shared with the default executable. REPL launches inherit terminal
+streams. Eval and run capture stdout and stderr separately and append
+stderr to stdout. --raw disables normalization. The image reads POSIX
+templates and does not yet apply OS or alternate-kernel overrides.

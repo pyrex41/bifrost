@@ -24,7 +24,7 @@
 
 (define bf.strip
   [" " | Xs] -> (bf.strip Xs)
-  [X | Xs] -> (bf.strip Xs) where (element? X [(n->string 9) (n->string 13)])
+  [X | Xs] -> (bf.strip Xs) where (element? X [(n->string 9) (n->string 10) (n->string 13)])
   Xs -> Xs)
 
 (define bf.record
@@ -162,7 +162,7 @@
 (define bf.image-args
   [Work Caller | Args] ->
     (do (bf.configure Work Caller)
-    (bf.options Args Work ["shen-scheme" "shen-jit"] [] matrix false)))
+    (bf.dispatch (bf.route Args) Args Work)))
 
 (define bf.options
   [] W Ports Only Format Heavy -> (bf.image-run W Ports Only Format Heavy)

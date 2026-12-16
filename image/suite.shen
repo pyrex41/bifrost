@@ -56,7 +56,7 @@
   Base ["" | Xs] -> (bf.find-path Base Xs)
   Base [Path | Xs] ->
    (let File (bf.resolve Base Path "")
-        (if (= (:result.ok true) (fs.exists? File)) File (bf.find-path Base Xs))))
+        (if (= (:result.ok true) (fs.exists? File)) (bf.clean-path File) (bf.find-path Base Xs))))
 
 (define bf.registry
   "" Caller -> Caller
@@ -71,10 +71,21 @@
         Binary (if (= Override "") (bf.find-path Base (bf.get Config "default_paths" [])) Override)
         [Name Binary]))
 
-(define bf.ports
-  Names -> (let Caller (value *bf-caller*)
+(define bf.registry-base
+  -> (let Caller (value *bf-caller*)
                 File (if (= "" (value *bf-registry*))
                          (bf.find-path Caller (append (fs.getenv "BIFROST_ADAPTERS") ["adapters.json"]))
                          (value *bf-registry*))
-                Base (bf.registry File Caller)
-                (map (bf.discover Base) Names)))
+                (bf.registry File Caller)))
+
+(define bf.ports
+  Names -> (map (bf.discover (bf.registry-base)) Names))
+
+\\ Match filepath.Abs for launcher names while retaining symlinks.
+(define bf.clean-path
+  "/" -> "/"
+  Path -> (let Base (bf.clean-path (fs.parent Path))
+               Leaf (fs.name Path)
+               (cond ((= Leaf "..") (fs.parent Base))
+                     ((= Leaf ".") Base)
+                     (true (fs.join Base Leaf)))))

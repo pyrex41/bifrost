@@ -84,6 +84,10 @@ fn=bf.list-port 1
 fn=bf.list-ports 1
 fn=bf.list-rows 1
 fn=bf.listing 2
+fn=bf.fill 2
+fn=bf.field 2
+fn=bf.impl-rows 2
+fn=bf.impl-table 4
 primitive=>=
 primitive=write-byte
 primitive=type
@@ -110,25 +114,25 @@ primitive=string?
 primitive=n->string
 primitive=string->n
 primitive=pos
-primitive=tlstr
 primitive=or
 primitive=>
-primitive=<=
-primitive=-
 primitive=+
 primitive=*
-primitive=cn
-primitive=let
-primitive=if
-primitive=and
+primitive=str
+primitive=<=
+primitive=tlstr
+primitive=-
 primitive=cond
-primitive==
 primitive=cons?
+primitive=and
+primitive=cn
+primitive==
 primitive=hd
 primitive=tl
 primitive=simple-error
 primitive=defun
-primitive=str
+primitive=if
+primitive=let
 primitive=cons
 primitive-optional=write-string
 primitive-optional=read-unit-string

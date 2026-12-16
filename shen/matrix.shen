@@ -125,3 +125,31 @@
   Ports Rows -> ["Implementations:" |
      (append (bf.list-ports Ports)
         ["" (bf.concat ["Cases (" (str (length Rows)) "):"]) | (bf.list-rows Rows)])])
+
+\\ The two launchers supply resolved binaries or the discovery error.
+(define bf.fill
+  "" Width -> (bf.repeat " " Width)
+  S Width -> "" where (<= Width 0)
+  S Width -> (bf.fill (tlstr S) (- Width 1)))
+
+(define bf.field
+  S Width -> (cn S (cn (bf.fill S Width) " ")))
+
+(define bf.impl-rows
+  _ [] -> []
+  Active [[Name Kernel Status Bin Why] | Rest] ->
+    (let Installed (not (= Bin ""))
+         State (if Installed "installed" "missing")
+         Version (if (and Installed (not (= Kernel ""))) Kernel "-")
+         Info (if Installed (if (= Name Active) (cn Bin " *") Bin) Why)
+         Label (if (= Status "") "?" Status)
+         [(bf.concat [(bf.field Name 13) (bf.field State 11) (bf.field Version 8)
+                      (bf.field Label 12) Info]) | (bf.impl-rows Active Rest)]))
+
+(define bf.impl-table
+  Active Source Live Rows ->
+    (let Rule (bf.repeat "-" 78)
+         Suffix (if Live "  [--versions probed live]" "")
+         Footer (bf.concat ["active impl: " Active " (" Source ")" Suffix])
+         ["impl          state       kernel   status       launcher/why" Rule |
+           (append (bf.impl-rows Active Rows) [Rule Footer])]))

@@ -17,9 +17,17 @@ cat >"$BIFROST_YGGDRASIL_BIN" <<'DRIVER'
 set -eu
 test "$1" = shake
 test "$4" = --host
-printf '%s\n' "$5" >>"$LOG"
+if [ "$5" -ef "$BIFROST_SHEN_SCHEME" ]; then
+  echo scheme
+elif [ "$5" -ef "$BIFROST_SHEN_JIT" ]; then
+  echo jit
+elif [ -n "${BIFROST_SHEN_WASM:-}" ] && [ "$5" -ef "$BIFROST_SHEN_WASM" ]; then
+  echo wasm
+else
+  exit 2
+fi >>"$LOG"
 "$REAL_SHAKER" "$@"
-if [ "${INJECT:-}" = yes ] && [ "$5" = "$BIFROST_SHEN_JIT" ]; then
+if [ "${INJECT:-}" = yes ] && [ "$5" -ef "$BIFROST_SHEN_JIT" ]; then
   "$REAL_SHAKER" shake "$ALT" "$3.bad" --host "$5"
   for file in kernel.kl yggdrasil.manifest yggdrasil.manifest.txt; do
     cmp "$3/$file" "$3.bad/$file"
@@ -29,7 +37,7 @@ if [ "${INJECT:-}" = yes ] && [ "$5" = "$BIFROST_SHEN_JIT" ]; then
 fi
 DRIVER
 chmod +x "$BIFROST_YGGDRASIL_BIN"
-printf '%s\n' "$BIFROST_SHEN_SCHEME" "$BIFROST_SHEN_SCHEME" "$BIFROST_SHEN_JIT" "$BIFROST_SHEN_JIT" >"$work/expected"
+printf '%s\n' scheme scheme jit jit >"$work/expected"
 set -- "$work/controller/bifrost" --heavy --only yggdrasil-shake-parity
 "$@" >"$work/ok"
 grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' "$work/ok"
@@ -56,6 +64,6 @@ if [ -n "${BIFROST_SHEN_WASM:-}" ]; then
   : >"$LOG"
   "$@" --impls "$ports" >"$work/heavy"
   grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' "$work/heavy"
-  printf '%s\n' "$BIFROST_SHEN_WASM" "$BIFROST_SHEN_WASM" >>"$work/expected"
+  printf '%s\n' wasm wasm >>"$work/expected"
   diff -u "$work/expected" "$LOG"
 fi

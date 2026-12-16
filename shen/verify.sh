@@ -22,9 +22,13 @@ cp -R *.go go.mod go.sum adapters.json benchmarks cases programs examples skills
 cp "$work/full/"*.kl "$work/app/shen/generated/"
 (cd "$work/app"; go test -tags referencekernel -run 'Test(JudgeParity|Normalize|Median|Router|Skill|ParseKL|Scope|StrictParity|ReadUser)' .; go build -tags referencekernel -trimpath -o "$work/whole" .)
 for name in release sliced whole; do
+  "$work/$name" impls >"$work/$name.ports"
+  grep -Eq '^shen-jit +installed ' "$work/$name.ports"
   "$work/$name" --impls shen-jit >"$work/$name.log"
   grep -Eq 'SUMMARY: [1-9][0-9]* pass, .* 0 FAIL .*1 impls' "$work/$name.log"
 done
+diff -u "$work/whole.ports" "$work/sliced.ports"
+diff -u "$work/whole.ports" "$work/release.ports"
 diff -u "$work/whole.log" "$work/sliced.log"
 diff -u "$work/whole.log" "$work/release.log"
 wc -c "$work/full/kernel.kl" shen/generated/kernel.kl "$work/release" "$work/sliced" "$work/whole"

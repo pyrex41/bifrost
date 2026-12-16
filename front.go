@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 const projectPin = ".bifrost-impl"
@@ -207,37 +209,18 @@ func cmdImpls(rest []string, a *Adapters) int {
 	}
 	available, skipped := a.discover(nil)
 	active, source := resolveActiveImpl(a, "")
-	fmt.Printf("%-13s %-11s %-8s %-12s %s\n", "impl", "state", "kernel", "status", "launcher/why")
-	fmt.Println(strings.Repeat("-", 78))
+	var rows []kl.Obj
 	for _, name := range a.names() {
 		cfg, _ := a.effective(name)
-		status := cfg.Status
-		if status == "" {
-			status = "?"
+		im, installed := available[name]
+		kernel := cfg.Kernel
+		if installed && *versions {
+			kernel = probeKernelVersion(im)
 		}
-		star := ""
-		if name == active {
-			star = " *"
-		}
-		if im, ok := available[name]; ok {
-			kern := cfg.Kernel
-			if kern == "" {
-				kern = "-"
-			}
-			if *versions {
-				kern = probeKernelVersion(im)
-			}
-			fmt.Printf("%-13s %-11s %-8s %-12s %s%s\n", name, "installed", kern, status, im.Bin, star)
-		} else {
-			fmt.Printf("%-13s %-11s %-8s %-12s %s\n", name, "missing", "-", status, skipped[name])
-		}
+		rows = append(rows, shenStrings([]string{name, kernel, cfg.Status, im.Bin, skipped[name]}))
 	}
-	fmt.Println(strings.Repeat("-", 78))
-	suffix := ""
-	if *versions {
-		suffix = "  [--versions probed live]"
-	}
-	fmt.Printf("active impl: %s (%s)%s\n", active, source, suffix)
+	lines := shenCall("bf.impl-table", kl.MakeString(active), kl.MakeString(source), controllerBool(*versions), listObjects(rows))
+	fmt.Println(strings.Join(stringList(lines), "\n"))
 	return 0
 }
 
