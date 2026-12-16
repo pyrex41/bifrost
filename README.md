@@ -120,10 +120,9 @@ License: Apache-2.0.
 
 Only a v-prefixed tag can publish. A manual run on a branch exercises
 qualification without publishing. The release workflow requires the six
-standard archive smoke tests and
-both POSIX builds. It stages the Linux x86-64 and macOS arm64 Shen
-bundles as additional assets, preserving the standard archive names.
-For releases containing these assets, download both `bifrost-posix-*.tar.gz`
+standard archive smoke tests and all three POSIX builds. It stages the
+Linux x86-64, Linux arm64 and macOS arm64 Shen bundles as additional assets, preserving the standard archive names.
+For releases containing these assets, download all three `bifrost-posix-*.tar.gz`
 files and `posix-checksums.txt` to the same directory. Run
 `shasum -a 256 -c posix-checksums.txt`, extract the archive for your
 platform and keep the directory intact. Run `./bifrost` from that directory.

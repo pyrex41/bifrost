@@ -7,7 +7,9 @@ root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 : "${BIFROST_SHEN_JIT:?set BIFROST_SHEN_JIT to the pinned Shen/JIT executable}"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
-name="bifrost-posix-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
+arch=$(uname -m)
+case "$arch" in aarch64) arch=arm64 ;; esac
+name="bifrost-posix-$(uname -s | tr '[:upper:]' '[:lower:]')-$arch"
 "$root/image/build.sh" "$stage/$name"
 archive="$out/$name.tar.gz"
 # Canonical headers across BSD and GNU systems, including the gzip timestamp.
