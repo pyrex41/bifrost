@@ -6,6 +6,7 @@ trap 'rm -rf "$work"' EXIT
 image/build.sh "$work/a"
 image/build.sh "$work/b"
 cmp "$work/a/bifrost-image" "$work/b/bifrost-image"
+sh image/verify-bench.sh "$work/a/bifrost" "$work"
 sh image/verify-tools.sh "$work/a/bifrost" "$work"
 sh image/verify-front.sh "$work/a/bifrost" "$work"
 sh image/verify-skills.sh "$work/a/bifrost" "$work"

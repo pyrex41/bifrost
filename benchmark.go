@@ -4,10 +4,10 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -18,11 +18,14 @@ import (
 var sumMidSJK []byte
 
 type joyBenchLine struct {
+	Iterations int     `json:"iterations"`
 	NSPerOp    float64 `json:"ns_per_op"`
 	StepsPerOp float64 `json:"steps_per_op"`
 }
 
 type benchReport struct {
+	iterations   int
+	duration     string
 	Schema       int       `json:"schema"`
 	GeneratedUTC string    `json:"generated_utc"`
 	Platform     string    `json:"platform"`
@@ -37,8 +40,6 @@ type benchReport struct {
 	ShenGoNS     []float64 `json:"shen_go_ns_per_op"`
 	ShenJoySteps float64   `json:"shen_joy_steps_per_op"`
 }
-
-var goBenchLine = regexp.MustCompile(`(?m)^BenchmarkVMSumMid(?:-\d+)?\s+\d+\s+([0-9.]+)\s+ns/op`)
 
 func cmdBench(args []string) int {
 	fs := newFlagSet("bifrost bench")
@@ -105,13 +106,14 @@ func runShenJoyVsGo(samples, iterations int, benchtime string) (benchReport, err
 	if err := os.WriteFile(source, sumMidSJK, 0o644); err != nil {
 		return benchReport{}, err
 	}
-	if out, err := exec.Command(joy, "compile", "--profile", "core", source, "--output", image).CombinedOutput(); err != nil {
+	commands := benchmarkCommands(source, image, samples, iterations, benchtime)
+	if out, err := exec.Command(joy, commands[0]...).CombinedOutput(); err != nil {
 		return benchReport{}, fmt.Errorf("compiling shen-joy benchmark: %v\n%s", err, out)
 	}
 	joySamples := make([]float64, 0, samples)
 	steps := float64(0)
 	for i := 0; i < samples; i++ {
-		out, err := exec.Command(joy, "bench", image, "--iterations", strconv.Itoa(iterations), "--warmup", "20").CombinedOutput()
+		out, err := exec.Command(joy, commands[1]...).CombinedOutput()
 		if err != nil {
 			return benchReport{}, fmt.Errorf("shen-joy sample %d: %v\n%s", i+1, err, out)
 		}
@@ -119,28 +121,37 @@ func runShenJoyVsGo(samples, iterations int, benchtime string) (benchReport, err
 		if err := json.Unmarshal(out, &line); err != nil {
 			return benchReport{}, fmt.Errorf("parsing shen-joy sample: %w: %s", err, out)
 		}
+		if !validJoy(line, iterations) {
+			return benchReport{}, fmt.Errorf("invalid shen-joy sample %d", i+1)
+		}
 		joySamples = append(joySamples, line.NSPerOp)
 		steps = line.StepsPerOp
 	}
-	cmd := exec.Command("go", "test", "./kl", "-run", "^$", "-bench", "^BenchmarkVMSumMid$", "-benchmem", "-count", strconv.Itoa(samples), "-benchtime", benchtime)
+	cmd := exec.Command("go", commands[2]...)
 	cmd.Dir = goDir
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return benchReport{}, fmt.Errorf("shen-go benchmark: %v\n%s", err, out)
 	}
-	matches := goBenchLine.FindAllStringSubmatch(string(out), -1)
+	matches := goSampleFields(string(out))
 	if len(matches) != samples {
 		return benchReport{}, fmt.Errorf("expected %d shen-go samples, parsed %d\n%s", samples, len(matches), out)
 	}
 	goSamples := make([]float64, 0, samples)
 	for _, m := range matches {
-		n, _ := strconv.ParseFloat(m[1], 64)
+		n, err := strconv.ParseFloat(m, 64)
+		if err != nil || n <= 0 || math.IsInf(n, 0) || math.IsNaN(n) {
+			return benchReport{}, fmt.Errorf("invalid shen-go sample %q", m)
+		}
 		goSamples = append(goSamples, n)
 	}
-	inspect, _ := exec.Command(joy, "inspect", image).CombinedOutput()
+	inspect, err := exec.Command(joy, commands[3]...).CombinedOutput()
+	if err != nil {
+		return benchReport{}, fmt.Errorf("inspecting shen-joy image: %w", err)
+	}
 	return benchReport{
-		Schema: 1, GeneratedUTC: time.Now().UTC().Format(time.RFC3339),
+		iterations: iterations, duration: benchtime, Schema: 1, GeneratedUTC: time.Now().UTC().Format(time.RFC3339),
 		Platform: runtime.GOOS + "/" + runtime.GOARCH, Machine: machineName(),
 		GoVersion: commandText("go", "version"), ShenJoyRev: gitRev(joyDir), ShenGoRev: gitRev(goDir),
 		ImageSHA: fieldLine(string(inspect), "checksum:"), Workload: "sum-mid(0, 8000) = 32004000", Samples: samples,
@@ -172,7 +183,10 @@ func sibling(name string) string {
 }
 
 func commandText(name string, args ...string) string {
-	b, _ := exec.Command(name, args...).CombinedOutput()
+	b, err := exec.Command(name, args...).Output()
+	if err != nil {
+		return ""
+	}
 	return strings.TrimSpace(string(b))
 }
 
@@ -181,7 +195,11 @@ func gitRev(dir string) string {
 	if s == "" {
 		return "unknown"
 	}
-	if commandText("git", "-C", dir, "status", "--porcelain") != "" {
+	status, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output()
+	if err != nil {
+		return "unknown"
+	}
+	if len(status) != 0 {
 		s += "+dirty"
 	}
 	return s
@@ -206,43 +224,6 @@ func fieldLine(text, prefix string) string {
 		}
 	}
 	return "unknown"
-}
-
-func renderBenchMarkdown(r benchReport) string {
-	jmed, jlo, jhi := shenReportStats(r.ShenJoyNS)
-	gmed, glo, ghi := shenReportStats(r.ShenGoNS)
-	ratio := gmed / jmed
-	comparison := fmt.Sprintf("shen-go is %.2fx faster than shen-joy", 1/ratio)
-	if ratio >= 1 {
-		comparison = fmt.Sprintf("shen-joy is %.2fx faster than shen-go", ratio)
-	}
-	return fmt.Sprintf(`# shen-joy vs shen-go benchmark
-
-Measured %s on %s (%s). Revisions: shen-joy %s, shen-go %s. Go toolchain: %s. Image checksum: %s.
-
-| Runtime | Median ns/op | Min-max ns/op | Samples |
-|---|---:|---:|---:|
-| shen-joy | %.0f | %.0f-%.0f | %d |
-| shen-go | %.0f | %.0f-%.0f | %d |
-
-On this run, %s for this kernel. This is one narrow VM comparison, not a claim about full Shen performance.
-
-Raw ns/op samples: shen-joy [%s]; shen-go [%s].
-
-## Method
-
-The shared workload is a first-order self-tail-recursive sum from 8000 to zero; both return 32004000. It exercises calls, tail calls, locals, integer equality, addition, subtraction, and branching. shen-joy executes %.0f bytecode instructions per operation.
-
-Parsing, image decoding, Shen kernel boot, and process startup are outside the timed regions. shen-joy loads and validates the image once, warms up, then times repeated calls to the allocation-free VM. shen-go uses its Go benchmark BenchmarkVMSumMid, which defines the KLambda function and parses the call before timing repeated Eval operations. The runtime entry APIs differ slightly, so treat the ratio as directional and reproduce it on the deployment CPU.
-
-Reproduce from the Bifrost checkout:
-
-~~~sh
-nix run .#env -- shen-go shen-joy -- bifrost bench shen-joy-vs-shen-go --samples %d --iterations 500 --benchtime 500ms
-~~~
-`, r.GeneratedUTC, r.Machine, r.Platform, shortRev(r.ShenJoyRev), shortRev(r.ShenGoRev), r.GoVersion, r.ImageSHA,
-		jmed, jlo, jhi, r.Samples, gmed, glo, ghi, r.Samples, comparison,
-		formatSamples(r.ShenJoyNS), formatSamples(r.ShenGoNS), r.ShenJoySteps, r.Samples)
 }
 
 func shortRev(s string) string {

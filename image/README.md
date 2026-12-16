@@ -153,3 +153,13 @@ clone, existing checkout, new tag, explicit commit, tool arguments with
 spaces, and a nested kernel override. The Brew, npm, LuaRocks, Nix and
 build delegation checks record argv in local stand-ins. They do not
 establish that a third-party package installs successfully.
+
+## Benchmark
+
+Run `bifrost bench shen-joy-vs-shen-go --samples 2 --iterations 20 --benchtime 50ms`
+for a quick execution check. Set BIFROST_SHEN_JOY to the Joy executable
+and BIFROST_SHEN_GO_DIR to a Shen/Go checkout. The image includes
+sum-mid.sjk. This workload needs the external Go toolchain to measure
+Shen/Go. The image itself runs without Go. Add --json for machine-readable
+samples or --output PATH to save a copy of stdout. JSON whitespace differs
+between the two CLIs. Each child has a 180 second limit in the POSIX image.

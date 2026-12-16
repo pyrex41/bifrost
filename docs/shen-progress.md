@@ -168,3 +168,20 @@ Installation checks covered four home and project targets, raw output,
 dry runs, conflict refusal and stale-file replacement including a symlink
 to an unrelated directory. The checker rejected malformed Markdown, a
 bad typed example and a launcher that printed success before exiting 7.
+
+## VM benchmark
+
+Both controllers now share shen/report.shen for the subprocess arguments,
+sample validation, Go benchmark row selection, summary statistics, speed
+comparison and Markdown. The standalone image runs the children via
+process/io. The Go test retains a separate formatting oracle. Both CLIs
+passed image/verify-bench.sh with fixed timings, a misleading row,
+an invalid count, a negative or malformed sample, a missing sample and
+a failed inspector. The output file matched stdout in each format.
+
+On macOS arm64 both ran two samples of 20 Joy iterations and 50ms Go
+benchmarks using Joy d71b230a built with Nix and Shen/Go 4b917056.
+Both reported checksum d935564b and 96,012 steps. This checks integration
+only. The CLI cannot infer a revision from an arbitrary Joy binary and
+reports unknown when no sibling checkout exists. The controller kernel
+slice now occupies 21,020 bytes against 337,753 bytes full.

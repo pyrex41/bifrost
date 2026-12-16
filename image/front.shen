@@ -1,4 +1,5 @@
 (define bf.dispatch
+  bench [_ | Args] W -> (bf.bench-options Args W "10" "500" "500ms" "" false)
   install [_ | Args] _ -> (bf.port-options Args "" "" "" false "")
   build [_ | Args] _ -> (bf.build-options Args "" "build" [])
   env [_ | Args] _ -> (bf.env-options Args (bf.environment "BIFROST_PORTS_ROOT" "") [])
