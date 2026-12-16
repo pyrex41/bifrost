@@ -17,26 +17,13 @@ import (
 	"github.com/pyrex41/shen-go/kl"
 )
 
-// Each Yggdrasil build target maps onto the impl column it runs on, so shake
-// results line up with the normal matrix. All Bifrost ports have a
-// Yggdrasil builder.
-//
-// The `julia` target is special: shen-julia's stand-alone artifact AOT-compiles
-// the shaken kernel+user KL into baked Julia methods and (per builders.json)
-// bakes a per-program sysimage via PackageCompiler — the Julia analogue of the
-// Lisp saved image / Go-Rust native binary. That bake costs minutes, so the
-// shake timeout below is generous. The `scheme` target compiles the shaken slice
-// with shen-scheme's own kl->scheme into a self-contained Chez artifact; the
-// `swift` target drives the shen-swift tree-walking interpreter on the slice
-// (boot a ~200-line shaken kernel instead of the full ~2500-line kernel).
-var targetToImpl = map[string]string{
-	"lisp": "shen-cl", "lua": "shen-lua", "go": "shen-go",
-	"joy":    "shen-joy",
-	"erlang": "shen-erl", "rust": "shen-rust", "js": "ShenScript", "julia": "shen-julia",
-	"scheme": "shen-scheme", "swift": "shen-swift",
-	"truffle": "shen-truffle",
-	"c":       "shen-c",
-	"jit":     "shen-jit",
+func deployTargets() map[string]string {
+	targets := map[string]string{}
+	for _, pair := range kl.ListToSlice(shenCall("bf.deploy-targets")) {
+		row := stringList(pair)
+		targets[row[0]] = row[1]
+	}
+	return targets
 }
 
 const shakeTargetTimeout = 20 * time.Minute // accommodates the julia sysimage bake
@@ -87,8 +74,8 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 	}
 	ygg := resolveYggdrasil()
 	if ygg == nil {
-		return caseResult{PerImpl: results, Verdict: "PASS",
-			Detail: "SKIPPED: yggdrasil CLI not found (go install github.com/pyrex41/yggdrasil@latest, or set $YGGDRASIL_BIN / $BIFROST_YGGDRASIL_DIR)"}
+		return caseResult{PerImpl: results, Verdict: "FAIL",
+			Detail: "yggdrasil CLI not found (go install github.com/pyrex41/yggdrasil@latest, or set $YGGDRASIL_BIN / $BIFROST_YGGDRASIL_DIR)"}
 	}
 	prog := c.Program
 	if !filepath.IsAbs(prog) {
@@ -101,6 +88,7 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 	}
 	defer os.RemoveAll(tmp)
 
+	targetToImpl := deployTargets()
 	var targets []string
 	for t := range targetToImpl {
 		targets = append(targets, t)
@@ -114,7 +102,7 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 		}
 		r := results[impl]
 		out := filepath.Join(tmp, target)
-		argv := append(append([]string{}, ygg...), "run", prog, out, "--target", target)
+		argv := append(append([]string{}, ygg...), stringList(shenCall("bf.deploy-command", kl.MakeString(prog), kl.MakeString(out), kl.MakeString(target)))...)
 		ctx, cancel := context.WithTimeout(context.Background(), shakeTargetTimeout)
 		var buf bytes.Buffer
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
@@ -137,46 +125,47 @@ func runShakeCase(c aCase, available map[string]Impl, s suite, programsDir strin
 		r.Norm, r.Status = normalize(buf.String(), s.ExtraPrefixes), "PASS"
 	}
 
-	// Decide the verdict over targets that actually ran.
-	ran := map[string]*implResult{}
-	for n, r := range results {
-		if r.Status == "PASS" || r.Status == "FAIL" {
-			ran[n] = r
-		}
-	}
-	if len(ran) == 0 {
-		return caseResult{PerImpl: results, Verdict: "PASS", Detail: "SKIPPED: no buildable targets available"}
-	}
-	for _, n := range sortedKeys(ran) {
-		if ran[n].Status == "FAIL" {
-			var bad []string
-			for _, m := range sortedKeys(ran) {
-				if ran[m].Status == "FAIL" {
-					bad = append(bad, fmt.Sprintf("%s(%s)", m, ran[m].Norm))
-				}
-			}
-			return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "artifact build/run failed: " + strings.Join(bad, ", ")}
-		}
-	}
+	return deployVerdict(results, c.Marker)
+}
+
+func deployVerdict(results map[string]*implResult, marker string) caseResult {
+	var rows []kl.Obj
+	var bad, names []string
 	norms := map[string]string{}
-	for n, r := range ran {
-		norms[n] = r.Norm
+	for _, name := range sortedKeys(results) {
+		r := results[name]
+		if r.Status == "SKIP" {
+			continue
+		}
+		names = append(names, name)
+		norms[name] = r.Norm
+		if r.Status != "PASS" {
+			bad = append(bad, fmt.Sprintf("%s(%s)", name, r.Norm))
+		}
+		rows = append(rows, listObjects([]kl.Obj{kl.MakeString(r.Norm), controllerBool(r.Status == "PASS"), controllerBool(strings.Contains(r.Norm, marker))}))
 	}
-	if len(distinctValues(norms)) > 1 {
-		setAll(ran, "FAIL")
-		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: "shaken artifacts DISAGREE: " + bucketDetail(norms)}
+	res := caseResult{PerImpl: results, Verdict: "FAIL"}
+	switch kl.GetSymbol(shenCall("bf.deploy-policy", listObjects(rows))) {
+	case "failed":
+		res.Detail = "artifact build/run failed: " + strings.Join(bad, ", ")
+		return res
+	case "unavailable", "insufficient":
+		res.Detail = "fewer than two buildable targets"
+	case "mismatch":
+		res.Detail = "shaken artifacts DISAGREE: " + bucketDetail(norms)
+	case "absent":
+		res.Detail = fmt.Sprintf("shaken artifacts agree but marker %q absent", marker)
+	case "agree":
+		res.Verdict = "PASS"
+		res.Detail = fmt.Sprintf("shaken artifacts BYTE-IDENTICAL across %d targets (%s)", len(names), strings.Join(names, ", "))
+		return res
+	default:
+		panic("invalid deployment verdict")
 	}
-	var one string
-	for _, v := range norms {
-		one = v
-		break
+	for _, n := range names {
+		results[n].Status = "FAIL"
 	}
-	if c.Marker != "" && !strings.Contains(one, c.Marker) {
-		setAll(ran, "FAIL")
-		return caseResult{PerImpl: results, Verdict: "FAIL", Detail: fmt.Sprintf("shaken artifacts agree but marker %q absent", c.Marker)}
-	}
-	return caseResult{PerImpl: results, Verdict: "PASS",
-		Detail: fmt.Sprintf("shaken artifacts BYTE-IDENTICAL across %d targets (%s)", len(ran), strings.Join(sortedKeys(ran), ", "))}
+	return res
 }
 
 // yggdrasilRepoDir resolves the Yggdrasil repo (for tests/fib.shen etc.):

@@ -185,3 +185,11 @@ func contains(ss []string, x string) bool {
 	}
 	return false
 }
+
+func distinctValues(m map[string]string) map[string]bool {
+	d := map[string]bool{}
+	for _, v := range m {
+		d[v] = true
+	}
+	return d
+}

@@ -212,8 +212,8 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 }
 
 func TestShenRustAdapter(t *testing.T) {
-	if targetToImpl["rust"] != "shen-rust" {
-		t.Fatalf("rust shake target maps to %q", targetToImpl["rust"])
+	if deployTargets()["rust"] != "shen-rust" {
+		t.Fatalf("rust shake target maps to %q", deployTargets()["rust"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -246,8 +246,8 @@ func TestShenRustAdapter(t *testing.T) {
 }
 
 func TestShenJitAdapter(t *testing.T) {
-	if targetToImpl["jit"] != "shen-jit" {
-		t.Fatalf("jit shake target maps to %q", targetToImpl["jit"])
+	if deployTargets()["jit"] != "shen-jit" {
+		t.Fatalf("jit shake target maps to %q", deployTargets()["jit"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -281,8 +281,8 @@ func TestShenJitAdapter(t *testing.T) {
 }
 
 func TestShenCAdapter(t *testing.T) {
-	if targetToImpl["c"] != "shen-c" {
-		t.Fatalf("c shake target maps to %q", targetToImpl["c"])
+	if deployTargets()["c"] != "shen-c" {
+		t.Fatalf("c shake target maps to %q", deployTargets()["c"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -370,8 +370,8 @@ func TestShenErlAdapter(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("shen-erl eval argv = %v, want %v", got, want)
 	}
-	if targetToImpl["erlang"] != "shen-erl" {
-		t.Fatalf("erlang shake target maps to %q", targetToImpl["erlang"])
+	if deployTargets()["erlang"] != "shen-erl" {
+		t.Fatalf("erlang shake target maps to %q", deployTargets()["erlang"])
 	}
 }
 
@@ -574,5 +574,23 @@ func TestEmbeddedSuiteIsolation(t *testing.T) {
 	cleanup()
 	if _, err := os.Stat(s.Root); !os.IsNotExist(err) {
 		t.Fatalf("suite directory survived cleanup: %v", err)
+	}
+}
+
+func TestDeploymentEvidence(t *testing.T) {
+	for _, row := range []struct{ a, b, second, want string }{
+		{"SKIP", "SKIP", "ok", "FAIL"},
+		{"PASS", "SKIP", "ok", "FAIL"},
+		{"PASS", "FAIL", "ok", "FAIL"},
+		{"PASS", "PASS", "other", "FAIL"},
+		{"PASS", "PASS", "ok", "PASS"},
+	} {
+		results := map[string]*implResult{"a": {Norm: "ok", Status: row.a}, "b": {Norm: row.second, Status: row.b}}
+		if got := deployVerdict(results, "ok"); got.Verdict != row.want {
+			t.Fatalf("deployment %+v: %+v", row, got)
+		}
+		if row.want == "PASS" && deployVerdict(results, "missing").Verdict != "FAIL" {
+			t.Fatal("accepted missing marker")
+		}
 	}
 }

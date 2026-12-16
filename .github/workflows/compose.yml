@@ -154,3 +154,4 @@ jobs:
           export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
           go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
           image/verify-parity.sh
+          sh image/verify-builder.sh

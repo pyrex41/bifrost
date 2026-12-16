@@ -287,14 +287,6 @@ func bucketDetail(norms map[string]string) string {
 	return strings.Join(parts, "; ")
 }
 
-func distinctValues(m map[string]string) map[string]bool {
-	d := map[string]bool{}
-	for _, v := range m {
-		d[v] = true
-	}
-	return d
-}
-
 func sortedKeys(m map[string]*implResult) []string {
 	var ks []string
 	for k := range m {

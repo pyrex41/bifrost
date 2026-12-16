@@ -153,3 +153,25 @@
          Footer (bf.concat ["active impl: " Active " (" Source ")" Suffix])
          ["impl          state       kernel   status       launcher/why" Rule |
            (append (bf.impl-rows Active Rows) [Rule Footer])]))
+
+\\ The historical Yggdrasil run protocol has no Wasm target.
+(define bf.deploy-targets
+  -> [["c" "shen-c"] ["erlang" "shen-erl"] ["go" "shen-go"] ["jit" "shen-jit"]
+      ["joy" "shen-joy"] ["js" "ShenScript"] ["julia" "shen-julia"]
+      ["lisp" "shen-cl"] ["lua" "shen-lua"] ["rust" "shen-rust"]
+      ["scheme" "shen-scheme"] ["swift" "shen-swift"] ["truffle" "shen-truffle"]])
+
+(define bf.deploy-command
+  Program Dir Target -> ["run" Program Dir "--target" Target])
+
+(define bf.deploy-policy
+  [] -> unavailable
+  Rows -> failed where (bf.deploy-failed Rows)
+  [_] -> insufficient
+  [[Text _ Found] | Rest] ->
+     (if (bf.same Text Rest) (if Found agree absent) mismatch))
+
+(define bf.deploy-failed
+  [] -> false
+  [[_ false _] | _] -> true
+  [_ | Rows] -> (bf.deploy-failed Rows))

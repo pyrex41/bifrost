@@ -74,3 +74,46 @@
          Detail (if Same "kernel and manifests identical, scoped user code equivalent"
                          "Yggdrasil artifacts differ across hosts")
          [[Name (bf.size Name) V (map (/. Ignored V) Ports) Detail] (map (/. Ignored "repeated") Ports)]))
+
+\\ Compatibility with builder-capable Yggdrasil releases.
+(define bf.target
+  _ [] -> ""
+  Name [[Target Name] | _] -> Target
+  Name [_ | Xs] -> (bf.target Name Xs))
+
+(define bf.deploy-result
+  (:result.ok R) _ -> ["no-tool" skipped false] where (= (process.status R) (:process.exited 3))
+  (:result.ok R) Marker ->
+    (let Text (bf.text (buffer.string (process.output-bytes R)))
+         [Text true (bf.includes (explode Marker) (explode Text))])
+    where (process.success? R)
+  (:result.ok R) _ -> [(buffer.string (process.error-bytes R)) false false]
+  (:result.err E) _ -> [(make-string "~A" E) false false])
+
+(define bf.deploy-port
+  _ _ _ "" -> ["" skipped false]
+  W Ygg C Target ->
+    (let Out (bf.scratch (fs.temp-directory W "deploy-"))
+         Args (bf.deploy-command (bf.program C) (fs.join Out Target) Target)
+         R (process.run Ygg Args (buffer.new 0)
+            [[cwd (value *bf-caller*)] [timeout 1200000] [stdout-limit 4194304] [stderr-limit 1048576]])
+         (bf.deploy-result R (bf.get C "marker" ""))))
+
+(define bf.deploy-cell
+  _ [_ skipped _] -> "SKIP"
+  failed [_ true _] -> "PASS"
+  agree _ -> "PASS"
+  _ _ -> "FAIL")
+
+(define bf.deploy
+  W Ports C ->
+    (let Name (bf.get C "name" "")
+         Ygg (bf.shaker)
+         Targets (bf.deploy-targets)
+         Rows (map (/. Port (bf.deploy-port W Ygg C (bf.target (hd Port) Targets))) Ports)
+         Active (bf.filter (/. Row (not (= skipped (hd (tl Row))))) Rows)
+         Policy (bf.deploy-policy Active)
+         Status (if (= Policy agree) "PASS" "FAIL")
+         Cells (map (bf.deploy-cell Policy) Rows)
+         Detail (if (= Policy agree) "" (make-string "deployment ~A ~A" Policy Rows))
+         [[Name (bf.size Name) Status Cells Detail] (map (fn hd) Rows)]))

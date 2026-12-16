@@ -158,7 +158,7 @@
 
 (define bf.image-args
   [Work Caller Self | Args] ->
-    (do (set *bf-self* Self) (bf.configure Work Caller)
+    (do (set *bf-shake* false) (set *bf-self* Self) (bf.configure Work Caller)
     (bf.dispatch (bf.route Args) Args Work)))
 
 (define bf.options
@@ -170,6 +170,7 @@
   [(@s "--impls=" Names) | Xs] W P O F H -> (bf.options ["--impls" Names | Xs] W P O F H)
   ["--list" | Xs] W P O _ H -> (bf.options Xs W P O listing H)
   ["--verdicts" | Xs] W P O _ H -> (bf.options Xs W P O verdicts H)
+  ["--shake" | Xs] W P O F H -> (do (set *bf-shake* true) (bf.options Xs W P O F H))
   ["--heavy" | Xs] W P O F _ -> (bf.options Xs W P O F true)
   ["--only" Names | Xs] W P _ F H -> (bf.options Xs W P (bf.csv Names "") F H)
   ["--impls" Names | Xs] W P O F H ->
@@ -196,6 +197,8 @@
 (define bf.row
   W Ports C -> (bf.parity W Ports C)
     where (and (bf.compatible C) (= "yggdrasil-parity" (bf.get C "expect" "")))
+  W Ports C -> (bf.deploy W Ports C)
+    where (and (bf.compatible C) (= shake (bf.executor (bf.get C "mode" "") (bf.get C "expect" "") (value *bf-shake*))))
   W Ports C -> (bf.image-case Ports W C) where (bf.compatible C)
   _ Ports C -> (let Name (bf.get C "name" "") [[Name (bf.size Name) "PASS" (map (/. Ignored "SKIP") Ports) "skipped: no matching kernels"] []]))
 

@@ -204,3 +204,32 @@ Go, Scheme and JIT. Of 365 cells on the matching kernel, 348 passed,
 Go and Wasm. The 84-row table also includes 11 other-kernel rows.
 The separate joint test executed all 14 exports from those five external
 hosts, the built-in worker and the saved image in both kernel modes.
+
+## Builder compatibility
+
+The POSIX image and default CLI use the target table, argv and comparison
+policy from shen/matrix.shen. A deployment comparison fails with zero or
+one participant. The original default CLI could report success with no
+builder or no buildable targets. Both controllers rejected absent tools,
+a single target, a crash, differing stdout and a missing marker in
+image/verify-deploy.sh. The pinned historical builder test in
+image/verify-builder.sh built and executed both Go and Lua artifacts using
+Yggdrasil a5a8b47. Both CLIs returned 6765 for both artifacts. The current
+Yggdrasil repository removed these stage-two builders before migration.
+Use the current CLI for the separate shake-parity workflow.
+
+## Thirteen-port matrix on macOS arm64
+
+The 43.7 POSIX image run at d25d8cb evaluated 72 non-heavy rows across
+13 launchers. Of the 936 cells, 876 passed, 39 recorded known differences,
+eight explicitly skipped namespaces and 13 failed in one agreement row.
+The C port printed 0.3 for (+ 0.1 0.2). All other ports printed
+0.30000000000000004. The original cc1a376 CLI reproduced the disagreement
+with C and JIT. Direct probes of both C d64801e and 0.7.0 at 6da7262
+returned 0.3. The precision requirement remains in force. This is a
+failing matrix.
+
+The run used CL 8c6dcdf, Go v1.9.0, Erlang b8c3501, Rust 8094582,
+Lua 2c8c5dc, ShenScript df791da, Scheme 9aa804e, Julia 0951a22 with
+Julia 1.12.7, Swift 216346c, Truffle 0c49539 with GraalVM, C d64801e,
+JIT 0.16 and Wasm d667435. The benchmark-only Joy VM was excluded.
