@@ -3,6 +3,16 @@
 \\ Only the primitive argument parser belongs in Bifrost. Leave out
 \\ the shaker's schema, request construction and publication functions.
 (remove ygg.cli-plan)
+(remove ygg.host-env)
+(remove ygg.select-host)
+(remove ygg.host-probes)
+(remove ygg.try-hosts)
+(remove ygg.wasm-host)
+(remove ygg.wasm-args)
+(remove ygg.host-plan)
+(remove ygg.host-probe)
+(remove ygg.host-command)
+(remove ygg.resolve-host)
 (remove ygg.plan-command)
 (remove ygg.cli-spec)
 (remove ygg.command-steps)
