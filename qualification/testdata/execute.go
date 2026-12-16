@@ -30,7 +30,6 @@ func main() {
 			checked(kl.Eval(vm, f))
 		}
 		if name == "kernel.kl" {
-			kl.InstallKernelFast()
 			checked(kl.Call(vm, kl.PrimFunc(kl.MakeSymbol("shen.initialise"))))
 		}
 	}

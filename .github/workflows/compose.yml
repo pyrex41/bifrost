@@ -2,9 +2,9 @@ name: Shen composition
 
 on:
   push:
-    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
   pull_request:
-    paths: ["*.go", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "cases/**", ".github/workflows/compose.yml"]
 
 jobs:
   verify:
@@ -66,9 +66,10 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP"
           git init -q shaker
-          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git d58688bf3f0fb36cf9cfd8517f2589accda636f8
+          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git f6e5bd4111e49532b55b7e591b09353dc95cb5d8
           git -C shaker checkout --detach FETCH_HEAD
-          (cd shaker && sh scripts/sync-kernel.sh && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
+          (cd shaker && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
+          (cd shaker && YGGDRASIL_HOST=$(command -v shen-jit) scripts/build-image.sh "$RUNNER_TEMP/ygg-image")
           pin=$(jq -r '.hosts["shen-wasm"].releases.main.commit' shaker/versions.json)
           test "$pin" = "$(jq -r '.["shen-wasm"].install.ref' "$GITHUB_WORKSPACE/adapters.json")"
           git init -q wasm
@@ -84,7 +85,10 @@ jobs:
           export BIFROST_SHEN_SCHEME="$PWD/scheme/bin/shen-scheme"
           export BIFROST_SHEN_WASM="$PWD/wasm/scripts/shen-wasm-cli.mjs"
           export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil" BIFROST_YGGDRASIL_DIR="$PWD/shaker" BIFROST_PARITY_USER_KL=1
+          export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
+          export PATH="$PWD/wasm/node_modules/.bin:$PATH"
           cd "$GITHUB_WORKSPACE"
+          go test -tags joint -count=1 -v -run '^TestSavedImageParity$' .
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-scheme,shen-wasm --heavy --only yggdrasil-shake-parity > parity.txt
           grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-wasm --only recursion-fib-file,string-concat,source-form-before-macros > transport.txt

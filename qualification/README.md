@@ -25,3 +25,25 @@ the measurement inputs. The runner alternates execution order, checks the
 candidate in a clean working directory and supplies the old CLI's relative
 programs directory for paired measurements. The matrix throughput count
 excludes cells skipped because of kernel mismatch or missing capability.
+
+## Full and sliced execution across hosts
+
+The composition workflow runs the integration test below with absolute
+paths in BIFROST_SHEN_JIT, BIFROST_SHEN_SCHEME, BIFROST_SHEN_WASM,
+BIFROST_YGGDRASIL_BIN, BIFROST_YGGDRASIL_IMAGE and BIFROST_YGGDRASIL_DIR.
+The Wasm launcher's tsx must be on PATH.
+
+```sh
+go test -tags joint -count=1 -v -run '^TestSavedImageParity$' .
+```
+
+The test requires three distinct external launchers, the embedded worker
+and a separately built Go-free Yggdrasil image. Each produces full and
+sliced Fibonacci artifacts. Within each mode the kernels and both
+manifests must match byte for byte. Bifrost compares the user code with
+lexical binding information. A fresh Shen/Go process then loads each
+emitted kernel, runs its initializer and evaluates the user KLambda.
+It checks both the program's own output (6765) and a separate call (55).
+The verifier does not install the host's accelerated kernel functions.
+This is execution evidence for Fibonacci. The worker and independent
+execution process share the Shen/Go VM implementation.
