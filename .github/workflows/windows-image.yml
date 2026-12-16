@@ -4,51 +4,9 @@ on:
     branches: [shen-host-arm29]
 permissions:
   contents: read
+  actions: read
 jobs:
-  package:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {runner: windows-11-arm, arch: arm64}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build native Windows application and upstream DLLs
-        shell: bash
-        run: |
-          set -euo pipefail
-          tools=$(cygpath -u "$RUNNER_TEMP")/windows-tools
-          mkdir "$tools"
-          git init -q "$tools/shaker"
-          git -C "$tools/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
-          mkdir "$tools/packer"
-          git -C "$tools/shaker" archive FETCH_HEAD pack scripts/pack-image.sh tests/fib.shen | tar -xf - -C "$tools/packer"
-          arch=${{ matrix.arch }}
-          helpers="$tools/packer/pack/windows"
-          source "$helpers/tools.sh"
-          for run in first repeat; do
-            BIFROST_SHEN_JIT="$jit" sh image/build.sh "$tools/$run" --closed --pack "$tools/packer"
-            for adapter in fs process; do
-              mv "$tools/$run/shen-$adapter.so" "$tools/$run/shen-$adapter.dll"
-            done
-          done
-          cd "$tools"
-          diff -r first repeat
-          mkdir release
-          python "$helpers/zip.py" bifrost "$arch" "$jit"
-          (cd release && sha256sum -b *.zip >windows-checksums.txt)
-          cp "$jit" release/native-test-host.exe
-          sha256sum release/*.zip release/native-test-host.exe
-      - uses: actions/upload-artifact@v4
-        with:
-          name: bifrost-shen-windows-${{ matrix.arch }}
-          path: ${{ runner.temp }}/windows-tools/release/
-          if-no-files-found: error
-
   qualify:
-    needs: package
     strategy:
       fail-fast: false
       matrix:
@@ -58,10 +16,20 @@ jobs:
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: d117ae45655fb59443c00bbb64a785e03d19e1c0
       - uses: actions/download-artifact@v4
         with:
-          name: bifrost-shen-windows-${{ matrix.arch }}
+          github-token: ${{ github.token }}
+          run-id: 49786633235
+          name: bifrost-shen-windows-arm64
           path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 49781612332
+          name: bifrost-shen-windows-arm64
+          path: ${{ runner.temp }}/host
       - name: Verify the package and independent test host
         shell: pwsh
         run: |
@@ -69,6 +37,9 @@ jobs:
           Set-Location "$env:RUNNER_TEMP/release"
           $zip = 'bifrost-shen-windows-${{ matrix.arch }}.zip'
           if ((Get-FileHash $zip).Hash -ne (Get-Content windows-checksums.txt).Split(' ')[0]) { throw 'archive checksum' }
+          if ((Get-FileHash $zip).Hash -ne '5c14b1d79fd0fee288fcb09c07928283680e41e04779973063d9588ccbb93acc') { throw 'candidate digest' }
+          Copy-Item "$env:RUNNER_TEMP/host/native-test-host.exe" .
+          if ((Get-FileHash ./native-test-host.exe).Hash -ne 'c713c563874ba85551bb54606d3dab4f69427417f9cb950322923d9617d87563') { throw 'host digest' }
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/application with spaces"
           $pe = [IO.File]::ReadAllBytes("$PWD/native-test-host.exe")
           if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe,60)+4) -ne 0xaa64) { throw 'host architecture' }
