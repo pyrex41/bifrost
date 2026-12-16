@@ -32,7 +32,7 @@
               Trim (bf.strip Text)
               [(bf.concat Text) (bf.concat Trim)
                (bf.starts (explode "run time:") Trim) false
-               (and (bf.starts (explode "(fn ") Trim) (= (hd (reverse Trim)) ")")) false]))
+               (and (bf.starts (explode "(fn ") Trim) (= (hd (reverse Trim)) ")")) (bf.extra Trim (value *bf-prefixes*))]))
 
 (define bf.lines
   [] Rev -> [(bf.record Rev)]
@@ -50,12 +50,13 @@
 (define bf.argv
   [] _ -> []
   ["{expr}" | Rest] C -> [(bf.get C "expr" "") | (bf.argv Rest C)]
-  ["{file}" | Rest] C -> [(cn "programs/" (bf.get C "program" "")) | (bf.argv Rest C)]
+  ["{file}" | Rest] C -> [(fs.join (value *bf-programs*) (bf.get C "program" "")) | (bf.argv Rest C)]
   [X | Rest] C -> [X | (bf.argv Rest C)])
 
 (define bf.command
   "special-hush" _ _ -> ["eval" "-q" "-l" "hush.shen"]
   "repl-eof" Adapter C -> (bf.command "repl" Adapter C)
+  Mode _ _ -> (error "unsupported case mode ~A" Mode) where (not (element? Mode ["repl" "script" "version" "eval"]))
   Mode Adapter C -> (bf.argv (tl (bf.get Adapter Mode [])) C))
 
 (define bf.observe
@@ -77,12 +78,14 @@
                  (write-to-file (cn Work "/hush.shen")
                     (cn "(let S (open c#34;" (cn Name ".outc#34; out) (do (pr c#34;helloc#34; S) (close S)))"))) [])
          Args (bf.command Mode (bf.get (value *bf-adapters*) Name []) C)
+         Cwd (if (= Mode "special-hush") Work (bf.resolve (value *bf-root*) (bf.get C "cwd" "") (value *bf-default*)))
          R (process.run Bin Args (buffer.new 0)
-             [[cwd Work] [timeout 10000] [stdout-limit 65536] [stderr-limit 65536]])
+             [[cwd Cwd] [timeout 10000] [stdout-limit 65536] [stderr-limit 65536]])
          Pair (bf.observe R Mode C Path)
          Norm (hd Pair)
          Want (bf.get (bf.get C "table" []) Name (if (= Mode "special-hush") missing Norm))
-         [Norm false (hd (tl Pair)) true (not (= Want Norm))]))
+         Marker (bf.get C "marker" "")
+         [Norm false (hd (tl Pair)) (or (= Marker "") (bf.includes (explode Marker) (explode Norm))) (not (= Want Norm))]))
 
 (define bf.show-value
   "special-hush" X -> X
@@ -106,11 +109,15 @@
         Status (hd Answer)
         [[Name (bf.size Name) Status (bf.last Answer) (bf.image-detail Status C Rows)] (map (/. X (hd X)) Rows)]))
 
+(define bf.success
+  (:result.ok R) -> R where (process.success? R)
+  _ -> (simple-error "host version probe failed"))
+
 (define bf.require-port
   Bin Token ->
     (let R (process.run Bin ["--version"] (buffer.new 0)
                [[timeout 5000] [stdout-limit 4096] [stderr-limit 4096]])
-         Banner (hd (bf.observe R "version" [] ""))
+         Banner (bf.trim (buffer.string (process.output-bytes (bf.success R))))
          (if (and (bf.starts (explode "43.7 ") (explode Banner))
                   (bf.includes (explode Token) (explode Banner)))
              true (error "unexpected host ~A for ~A" Banner Token))))
@@ -138,11 +145,14 @@
   -> (bf.image-args (tl (value *argv*))))
 
 (define bf.image-args
-  [Work Jit Scheme | Args] ->
-    (bf.options Args Work [["shen-scheme" Scheme] ["shen-jit" Jit]] [] matrix false))
+  [Work Caller Jit Scheme | Args] ->
+    (do (bf.configure Work Caller)
+    (bf.options Args Work [["shen-scheme" Scheme] ["shen-jit" Jit]] [] matrix false)))
 
 (define bf.options
   [] W Ports Only Format Heavy -> (bf.image-run W Ports Only Format Heavy)
+  [(@s "--suite=" File) | Xs] W P O F H -> (bf.options ["--suite" File | Xs] W P O F H)
+  ["--suite" File | Xs] W P O F H -> (do (bf.load-suite File) (bf.options Xs W P O F H))
   ["--json" | Xs] W P O _ H -> (bf.options Xs W P O json H)
   [(@s "--only=" Names) | Xs] W P O F H -> (bf.options ["--only" Names | Xs] W P O F H)
   [(@s "--impls=" Names) | Xs] W P O F H -> (bf.options ["--impls" Names | Xs] W P O F H)
@@ -190,7 +200,9 @@
     (do (bf.print-lines Lines) (if (= Failures 0) done (simple-error "matrix failed"))))
 
 (define bf.dispatch-report
-  listing _ Ports Cases -> (bf.print-lines (bf.listing (map (fn bf.port-input) Ports) (map (fn bf.list-input) Cases)))
+  listing _ Ports Cases ->
+    (do (if (= "" (value *bf-name*)) done (output "Suite: ~A  (root ~A)~%~%" (value *bf-name*) (value *bf-root*)))
+        (bf.print-lines (bf.listing (map (fn bf.port-input) Ports) (map (fn bf.list-input) Cases))))
   F W [[SchemeName Scheme] [JitName Jit]] Cases ->
    (let J (bf.require-port Jit "shen-jit")
         S (bf.require-port Scheme "chez-scheme")
@@ -204,10 +216,10 @@
         (bf.image-report (if (= F json) matrix F) Ports Rows Table)))
 
 (define bf.image-run
-  _ _ _ F true -> (simple-error "heavy execution requires the parity runner") where (not (= F listing))
+  _ _ _ F true -> (simple-error "heavy execution requires the parity runner") where (and (= "" (value *bf-name*)) (not (= F listing)))
   W Ports Only F Heavy ->
    (let Cases (bf.filter (/. C (and (or Heavy (not (bf.get C "heavy" false)))
-                     (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-corpus*))
+                     (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-cases*))
         Valid (if (or (= Only []) (= (length Only) (length Cases))) true
                   (simple-error "unknown, repeated or unavailable case"))
         (bf.dispatch-report F W Ports Cases)))

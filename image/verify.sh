@@ -6,6 +6,7 @@ trap 'rm -rf "$work"' EXIT
 image/build.sh "$work/a"
 image/build.sh "$work/b"
 cmp "$work/a/bifrost-image" "$work/b/bifrost-image"
+sh image/verify-suite.sh "$work/a/bifrost" "$work"
 "$work/a/bifrost" --json --impls=shen-jit,shen-scheme >"$work/report"
 head -n 1 "$work/report" | jq -e '
   .available == ["shen-scheme","shen-jit"] and .skipped == {} and
@@ -36,4 +37,4 @@ cp "$work/fault/fib.shen" "$work/a/programs/fib.shen"
 if "$work/a/bifrost" recursion-fib-file >"$work/bad" 2>&1; then exit 1; fi
 grep -Fx 'FAIL recursion-fib-file' "$work/bad"
 grep '10946' "$work/bad"
-wc -c "$work/a/bifrost-image" "$work/a/shen-process.so"
+wc -c "$work/a/bifrost-image" "$work/a/shen-process.so" "$work/a/shen-fs.so"

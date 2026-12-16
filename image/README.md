@@ -1,6 +1,6 @@
 # Native Shen matrix runner
 
-This Go-free build targets the built-in, non-heavy 43.7 matrix on
+This Go-free build targets the built-in, non-heavy 43.7 matrix and project suites on
 Shen/JIT and the pyrex41 Shen/Scheme fork. Use the dynamic Shen/JIT
 0.16 release with its lib directory, a C compiler, the Scheme checkout
 pinned by adapters.json and shen-compose 0.4.0 for the fault check.
@@ -11,6 +11,7 @@ export BIFROST_SHEN_SCHEME=/absolute/path/to/shen-scheme
 image/build.sh /tmp/bifrost-app
 /tmp/bifrost-app/bifrost
 /tmp/bifrost-app/bifrost --impls shen-jit,shen-scheme --only int-mul,recursion-fib-file
+/tmp/bifrost-app/bifrost --suite examples/tiny-suite/bifrost.suite.json
 /tmp/bifrost-app/bifrost --list --heavy
 /tmp/bifrost-app/bifrost --verdicts
 image/verify.sh
@@ -31,7 +32,7 @@ original cc1a376 runner on JIT 0.16 and Scheme 9aa804e. It includes the
 two heavy parity cases. The verifier requires the exact sequence, rejects
 a repeated host and a missing selector, and checks the wrong Fibonacci
 result produced by the fault layer. The full Go CLI remains the default
-for other hosts, suites, heavy cases and other commands. The --json
+for other hosts, custom adapters, heavy parity cases and other commands. The --json
 option writes a compact JSON object before the matrix. Verification
 uses jq to check the per-port observations and participation counts.
 The default text report matches the original matrix in matrix.txt,
@@ -39,3 +40,12 @@ including ten rows marked ---- for other kernels. Its historical summary
 counts those rows as passes. Use --verdicts for the executed cases only.
 The image requires both ports. Supplying case names as positional arguments
 also selects the compact verdict format.
+
+The launcher passes the caller directory separately so relative suite paths
+work while the process and filesystem adapters load from the installation.
+The upstream Shen/JIT filesystem module provides sorted directory entries.
+Inline cases take precedence over cases_dir, including an empty array.
+The runner resolves root, programs_dir and default_cwd from the manifest
+directory and per-case cwd from root. The verifier compares tiny-suite
+against original stdout in tiny.txt and requires a missing marker to fail
+even when both hosts agree. The native image targets POSIX paths.
