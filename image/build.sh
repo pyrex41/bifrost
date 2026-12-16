@@ -22,8 +22,10 @@ case "$(uname -s)" in
   *) platform=posix ;;
 esac
 printf '(set *bf-platform* "%s")\n' "$platform" >>"$work/data.shen"
-CFLAGS="-O2" sh "$(dirname "$jit")/lib/build-process.sh" "$dest/shen-process.so"
-CFLAGS="-O2" sh "$(dirname "$jit")/lib/build-fs.sh" "$dest/shen-fs.so"
+jitdir=$(dirname "$jit")
+for lib in fs process; do
+  (cd "$dest" && CFLAGS=-O2 sh "$jitdir/lib/build-$lib.sh" "shen-$lib.so")
+done
 (cd "$work" && "$jit" build bifrost.shenmod --open -o "$dest/bifrost-image")
 cp -R skills programs benchmarks/sum-mid.sjk image/bifrost LICENSE "$dest/"
 mkdir "$dest/jit-licenses"
