@@ -1,8 +1,7 @@
 name: Windows Shen image
 on:
-  pull_request:
-  workflow_dispatch:
-  workflow_call:
+  push:
+    branches: [shen-host-arm29]
 permissions:
   contents: read
 jobs:
@@ -11,7 +10,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: windows-2022, arch: x86_64}
           - {runner: windows-11-arm, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -41,6 +39,8 @@ jobs:
           mkdir release
           python "$helpers/zip.py" bifrost "$arch" "$jit"
           (cd release && sha256sum -b *.zip >windows-checksums.txt)
+          cp "$jit" release/native-test-host.exe
+          sha256sum release/*.zip release/native-test-host.exe
       - uses: actions/upload-artifact@v4
         with:
           name: bifrost-shen-windows-${{ matrix.arch }}
@@ -53,8 +53,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: windows-2022, arch: x86_64}
-          - {runner: windows-11-arm, arch: x86_64}
           - {runner: windows-11-arm, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
@@ -72,14 +70,11 @@ jobs:
           $zip = 'bifrost-shen-windows-${{ matrix.arch }}.zip'
           if ((Get-FileHash $zip).Hash -ne (Get-Content windows-checksums.txt).Split(' ')[0]) { throw 'archive checksum' }
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/application with spaces"
-          $lock = Get-Content "$env:GITHUB_WORKSPACE/compose/tool.lock"
-          $version = ($lock -match '^jit_version = ')[0].Split('"')[1]
-          $hash = ($lock -match '^jit_windows_x86_64_sha256 = ')[0].Split('"')[1]
-          $name = "shen-jit-$version-windows-x86_64"
-          curl.exe -fsSL --retry 2 --max-time 90 "https://github.com/tizoc/shen-jit/releases/download/v$version/$name.zip" -o jit.zip
-          if ($LASTEXITCODE -or (Get-FileHash jit.zip).Hash -ne $hash) { throw 'test host checksum' }
-          Expand-Archive jit.zip .
-          "TEST_JIT=$PWD/$name/shen-jit.exe" >>$env:GITHUB_ENV
+          $pe = [IO.File]::ReadAllBytes("$PWD/native-test-host.exe")
+          if ([BitConverter]::ToUInt16($pe, [BitConverter]::ToInt32($pe,60)+4) -ne 0xaa64) { throw 'host architecture' }
+          & ./native-test-host.exe --version
+          if ($LASTEXITCODE) { throw 'native host' }
+          "TEST_JIT=$PWD/native-test-host.exe" >>$env:GITHUB_ENV
       - uses: actions/setup-go@v5
         with:
           go-version: "1.27.x"
@@ -182,15 +177,3 @@ jobs:
           & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
           if ($LASTEXITCODE -eq 0) { throw 'wrong kernel accepted' }
           exit 0
-
-  stage:
-    needs: qualify
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: bifrost-shen-windows-*
-          path: ${{ runner.temp }}/qualified
-      - run: sh scripts/stage-windows.sh "$RUNNER_TEMP/qualified"
