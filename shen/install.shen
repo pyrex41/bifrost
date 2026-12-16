@@ -186,3 +186,103 @@
     (let Error (IO restore)
          (if (= Error "") (bf.skill-recover Problem IO false)
              (cn Problem (cn "; restore failed: " Error)))))
+
+\\ The compatibility launcher historically verifies pinned kernels, Lua
+\\ and Git builds after installation. The image checks every new launcher.
+(define bf.check-install
+  "" _ _ _ -> false
+  (@s "bounded-" _) _ _ _ -> false
+  _ _ _ true -> true
+  _ "shen-lua" _ _ -> true
+  _ _ "git-build" _ -> true
+  _ _ _ _ -> false)
+
+\\ A decision is [exit-code stdout stderr]. Only -1 continues to a backend.
+(define bf.begin-install
+  Name _ _ false Bin true ->
+    [0 (bf.concat [Name " is already installed (" Bin "). Use --force to reinstall."]) ""]
+    where (not (= Bin ""))
+  Name Kernel Status Force Bin _ ->
+    (let Warning (if (or Force (= Bin "")) ""
+                    (bf.concat ["bifrost: existing " Name " launcher at " Bin " is not kernel " Kernel
+                                "; installing one"]))
+         (if (and (not Force) (= Status "experimental"))
+             [2 "" (bf.concat [Warning (if (= Warning "") "" (n->string 10)) "bifrost: " Name " is experimental and may not boot. Re-run with --force to try anyway."])]
+             [-1 "" Warning])))
+
+(define bf.install-env
+  "" -> "BIFROST_?"
+  Name -> Name)
+
+(define bf.finish-install
+  Name _ _ false _ _ -> [1 "" (bf.concat ["bifrost: install of " Name " failed."])]
+  Name Env _ _ "" _ ->
+    [1 "" (bf.concat ["bifrost: " Name " installed but launcher still not found; set $"
+                      (bf.install-env Env) " to its path."])]
+  Name Env Kernel _ Bin false ->
+    [1 "" (bf.concat ["bifrost: " Name " installed at " Bin " but does not report kernel " Kernel
+                      "; set $" Env " to the current launcher."])]
+  Name _ _ _ Bin true -> [0 (bf.concat ["installed " Name " -> " Bin]) ""])
+
+\\ A failed guard permits the step. A failed command ends the recipe.
+(define bf.run-recipe
+  [] _ -> true
+  [[Dir Args Guard] | Rest] IO ->
+    (if (and (cons? Guard) (IO [guard "" Guard]))
+        (bf.run-recipe Rest IO)
+        (if (and (cons? Args) (IO [run Dir Args]))
+            (bf.run-recipe Rest IO) false)))
+
+\\ A lookup returns the quoted name of a missing executable, or "".
+\\ The override may require a completely different set of tools.
+(define bf.missing-tool
+  [] _ -> ""
+  [Tool | Rest] Lookup ->
+    (let Missing (Lookup Tool)
+         (if (= Missing "") (bf.missing-tool Rest Lookup) Missing)))
+
+(define bf.check-backend
+  Name Env ["" _ _] _ _ ->
+    [2 "" (bf.concat ["bifrost: no install method known for " Name
+                      ". Build it manually and point $" (bf.install-env Env) " at the launcher."])]
+  Name _ [Method Needs Args] Quoted Lookup ->
+    (let Missing (bf.missing-tool Needs Lookup)
+         Start (bf.concat ["installing " Name " via " Method " ..."])
+         (cond ((not (= Missing ""))
+                 [2 "" (bf.concat ["bifrost: " Name " needs " Missing " on PATH to install via " Method
+                                    ". Install " Missing " first."])])
+               ((or (= Method "git-build") (cons? Args)) [-1 Start ""])
+               (true [2 Start (cn "bifrost: unknown install method " Quoted)]))))
+
+(define bf.git-problem
+  Name _ "" _ _ _ ->
+    (bf.concat ["bifrost: " Name " has no git-build recipe in adapters.json"])
+  Name Key Dir "" _ false ->
+    (bf.concat ["bifrost: " Name " not cloned at " Dir " and no git remote known (pass --git URL or set " Key "_GIT)"])
+  _ _ _ (@s "-" _) _ _ -> "bifrost: invalid git ref or remote"
+  _ _ _ _ (@s "-" _) _ -> "bifrost: invalid git ref or remote"
+  _ _ _ _ _ _ -> "")
+
+\\ Stop parsing at the first separator. Subsequent arguments belong to
+\\ the command, including empty strings and any further separators.
+(define bf.env-options
+  ["--root" Root | Xs] _ Ps -> (bf.env-options Xs Root Ps)
+  [(@s "--root=" Root) | Xs] _ Ps -> (bf.env-options Xs Root Ps)
+  ["--" | Command] Root Ps -> [ready Root (reverse Ps) Command]
+  [(@s "-" X) | _] _ _ -> [invalid (cn "-" X)]
+  [P | Xs] Root Ps -> (bf.env-options Xs Root [P | Ps])
+  [] Root Ps -> [ready Root (reverse Ps) []])
+
+(define bf.env-command
+  [] "" _ -> ["sh"]
+  [] Shell Self -> (bf.env-command [Shell] "" Self)
+  ["bifrost" | Args] _ Self -> [Self | Args] where (not (= Self ""))
+  Cmd _ _ -> Cmd)
+
+(define bf.env-input
+  Dir -> (bf.concat ["path:" Dir "#toolchain"]))
+
+(define bf.env-argv
+  Directories Cmd Shell Self ->
+    ["nix" "shell" | (append (map (fn bf.env-input) Directories)
+                             ["--command" | (bf.env-command Cmd Shell Self)])])

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -56,11 +57,23 @@ func launcherKernelMatches(cfg Adapter, bin string) bool {
 // A first boot can compile the kernel.
 const kernelProbeTimeout = 3 * time.Minute
 
-// mustCheckKernel reports whether install verifies the launcher's kernel. A
-// launcher built from an earlier release must not count as installed. The
-// bounded target has no eval to ask.
-func mustCheckKernel(cfg Adapter) bool {
-	return cfg.Kernel != "" && !strings.HasPrefix(cfg.Kernel, "bounded-")
+func installDecision(result kl.Obj) int {
+	fields := kl.ListToSlice(result)
+	if msg := kl.GetString(fields[2]); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	if msg := kl.GetString(fields[1]); msg != "" {
+		fmt.Println(msg)
+	}
+	return int(kl.GetNumber(fields[0]))
+}
+
+func installMatches(cfg Adapter, name, method, bin string, verify bool) bool {
+	if bin == "" {
+		return false
+	}
+	check := shenCall("bf.check-install", kl.MakeString(cfg.Kernel), kl.MakeString(name), kl.MakeString(method), controllerBool(verify))
+	return check == kl.False || launcherKernelMatches(cfg, bin)
 }
 
 // cmdInstall installs a port via a legacy mutable backend. Reproducible use
@@ -90,72 +103,44 @@ func cmdInstall(rest []string, a *Adapters) int {
 		fmt.Fprintf(os.Stderr, "bifrost: %s: %v\n", name, err)
 		return 2
 	}
-	if existing := a.resolveBin(name, cfg); existing != "" && !force {
-		current := !mustCheckKernel(cfg) || launcherKernelMatches(cfg, existing)
-		if current {
-			fmt.Printf("%s is already installed (%s). Use --force to reinstall.\n", name, existing)
-			return 0
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: existing %s launcher at %s is not kernel %s; installing one\n", name, existing, cfg.Kernel)
-	}
-	if cfg.Status == "experimental" && !force {
-		fmt.Fprintf(os.Stderr, "bifrost: %s is experimental and may not boot. Re-run with --force to try anyway.\n", name)
-		return 2
+	existing := a.resolveBin(name, cfg)
+	current := !force && installMatches(cfg, name, "", existing, true)
+	port, kernel := kl.MakeString(name), kl.MakeString(cfg.Kernel)
+	code := installDecision(shenCall("bf.begin-install", port, kernel, kl.MakeString(cfg.Status), controllerBool(force), kl.MakeString(existing), controllerBool(current)))
+	if code != -1 {
+		return code
 	}
 	spec := cfg.Install
 	if spec == nil {
 		spec = &InstallSpec{}
 	}
-	meth, needs, argv := installPlan(name, method, spec)
-	if meth == "" {
-		env := cfg.Env
-		if env == "" {
-			env = "BIFROST_?"
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: no install method known for %s. Build it manually and point $%s at the launcher.\n", name, env)
-		return 2
-	}
-	// The adapter's `needs` list describes its DEFAULT method; when --method
-	// overrides it, precheck the chosen backend's own tool instead.
-
-	for _, tool := range needs {
+	plan := installPlan(name, method, spec)
+	fields := kl.ListToSlice(plan)
+	meth := kl.GetString(fields[0])
+	lookup := kl.MakeNative(func(c *kl.ControlFlow) {
+		tool := kl.GetString(c.Get(1))
+		missing := ""
 		if _, err := exec.LookPath(tool); err != nil {
-			fmt.Fprintf(os.Stderr, "bifrost: %s needs %q on PATH to install via %s. Install %q first.\n", name, tool, meth, tool)
-			return 2
+			missing = strconv.Quote(tool)
 		}
+		c.Return(kl.MakeString(missing))
+	}, 1)
+	code = installDecision(shenCall("bf.check-backend", port, kl.MakeString(cfg.Env), plan, kl.MakeString(strconv.Quote(meth)), lookup))
+	if code != -1 {
+		return code
 	}
-
-	fmt.Printf("installing %s via %s ...\n", name, meth)
-	ok := false
-	switch {
-	case len(argv) > 0:
-		ok = runStep(argv, "", nil)
-	case meth == "git-build":
+	var ok bool
+	if meth == "git-build" {
 		ok = installGitBuild(name, cfg, spec, git, ref)
-	default:
-		fmt.Fprintf(os.Stderr, "bifrost: unknown install method %q\n", meth)
-		return 2
+	} else {
+		ok = runStep(stringList(fields[2]), "", nil)
 	}
-	if !ok {
-		fmt.Fprintf(os.Stderr, "bifrost: install of %s failed.\n", name)
-		return 1
+	installed := ""
+	if ok {
+		installed = a.resolveBin(name, cfg)
 	}
-	installed := a.resolveBin(name, cfg)
-	if installed == "" {
-		env := cfg.Env
-		if env == "" {
-			env = "BIFROST_?"
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: %s installed but launcher still not found; set $%s to its path.\n", name, env)
-		return 1
-	}
-	held := meth == "git-build" || name == "shen-lua" || os.Getenv(kernelEnv) != ""
-	if held && mustCheckKernel(cfg) && !launcherKernelMatches(cfg, installed) {
-		fmt.Fprintf(os.Stderr, "bifrost: %s installed at %s but does not report kernel %s; set $%s to the current launcher.\n", name, installed, cfg.Kernel, cfg.Env)
-		return 1
-	}
-	fmt.Printf("installed %s -> %s\n", name, installed)
-	return 0
+	matches := installMatches(cfg, name, meth, installed, os.Getenv(kernelEnv) != "")
+	return installDecision(shenCall("bf.finish-install", port, kl.MakeString(cfg.Env), kernel, controllerBool(ok), kl.MakeString(installed), controllerBool(matches)))
 }
 
 // installGitBuild clones (if absent) the port repo and runs its build recipe.
@@ -166,19 +151,15 @@ func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref strin
 		return kl.GetString(shenCall("bf.prefer", kl.MakeString(flag), kl.MakeString(os.Getenv(envKey+key)), kl.MakeString(def)))
 	}
 	git, ref = prefer(git, "_GIT", spec.Git), prefer(ref, "_REF", spec.Ref)
-	if cfg.Build == nil || cfg.Build.Cwd == "" {
-		fmt.Fprintf(os.Stderr, "bifrost: %s has no git-build recipe in adapters.json\n", name)
-		return false
+	repoDir := ""
+	if cfg.Build != nil {
+		repoDir = cfg.Build.Cwd
 	}
-	repoDir := cfg.Build.Cwd
 	_, statErr := os.Stat(filepath.Join(repoDir, ".git"))
 	existed := statErr == nil
-	if !existed && git == "" {
-		fmt.Fprintf(os.Stderr, "bifrost: %s not cloned at %s and no git remote known (pass --git URL or set %s_GIT)\n", name, repoDir, envKey)
-		return false
-	}
-	if strings.HasPrefix(ref, "-") || strings.HasPrefix(git, "-") {
-		fmt.Fprintln(os.Stderr, "bifrost: invalid git ref or remote")
+	problem := shenCall("bf.git-problem", kl.MakeString(name), kl.MakeString(envKey), kl.MakeString(repoDir), kl.MakeString(git), kl.MakeString(ref), controllerBool(existed))
+	if message := kl.GetString(problem); message != "" {
+		fmt.Fprintln(os.Stderr, message)
 		return false
 	}
 	steps := cfg.Build.Steps
@@ -190,17 +171,25 @@ func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref strin
 		commands[i] = shenStrings(argv)
 	}
 	plan := shenCall("bf.git-plan", kl.MakeString(repoDir), kl.MakeString(git), kl.MakeString(ref), controllerBool(existed), kl.MakeString(cfg.Build.Out), listObjects(commands))
-	for _, row := range kl.ListToSlice(plan) {
-		step := kl.ListToSlice(row)
-		if guard := stringList(step[2]); len(guard) > 0 && exec.Command(guard[0], guard[1:]...).Run() == nil {
-			continue
+	return runRecipe(plan)
+}
+
+// Only subprocess operations can run here. The controller holds the VM
+// lock, so launcher discovery and version probes run outside this callback.
+func runRecipe(plan kl.Obj) bool {
+	io := kl.MakeNative(func(c *kl.ControlFlow) {
+		fields := kl.ListToSlice(c.Get(1))
+		argv := stringList(fields[2])
+		switch kl.GetSymbol(fields[0]) {
+		case "guard":
+			c.Return(controllerBool(exec.Command(argv[0], argv[1:]...).Run() == nil))
+		case "run":
+			c.Return(controllerBool(runStep(argv, kl.GetString(fields[1]), nil)))
+		default:
+			panic("unknown recipe operation")
 		}
-		argv := stringList(step[1])
-		if len(argv) == 0 || !runStep(argv, kl.GetString(step[0]), nil) {
-			return false
-		}
-	}
-	return true
+	}, 1)
+	return shenCall("bf.run-recipe", plan, io) == kl.True
 }
 
 func isCommitID(ref string) bool {

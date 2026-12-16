@@ -11,10 +11,9 @@ func kernelAction(current string, keys []string, wanted string) string {
 	return kl.GetSymbol(shenCall("bf.select-kernel", kl.MakeString(current), shenStrings(keys), kl.MakeString(wanted)))
 }
 
-func installPlan(name, override string, spec *InstallSpec) (string, []string, []string) {
+func installPlan(name, override string, spec *InstallSpec) kl.Obj {
 	data := listObjects([]kl.Obj{kl.MakeString(spec.Method), shenStrings(spec.Needs), kl.MakeString(spec.Package), kl.MakeString(spec.LuaVersion), kl.MakeString(spec.Version)})
-	plan := kl.ListToSlice(shenCall("bf.install-plan", kl.MakeString(name), kl.MakeString(override), data))
-	return kl.GetString(plan[0]), stringList(plan[1]), stringList(plan[2])
+	return shenCall("bf.install-plan", kl.MakeString(name), kl.MakeString(override), data)
 }
 
 func launcherPlan(name, override string, defaults []string) []string {

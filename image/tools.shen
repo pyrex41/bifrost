@@ -3,38 +3,26 @@
 (define bf.foreground
   [Bin | Args] -> (bf.wait (bf.unwrap (process.spawn Bin Args [[cwd (value *bf-caller*)]])) []))
 
-(define bf.env-options
-  ["--root" Root | Xs] _ Ps -> (bf.env-options Xs Root Ps)
-  [(@s "--root=" Root) | Xs] _ Ps -> (bf.env-options Xs Root Ps)
-  ["--" | Command] Root Ps -> (bf.env-run Root (reverse Ps) Command)
-  [(@s "-" X) | _] _ _ -> (bf.usage (cn "env: invalid flag -" X))
-  [P | Xs] Root Ps -> (bf.env-options Xs Root [P | Ps])
-  [] Root Ps -> (bf.env-run Root (reverse Ps) []))
-
 (define bf.env-run
-  _ [] _ -> (bf.usage "env: need at least one port")
-  Root Requested Cmd ->
+  [invalid Flag] -> (bf.usage (cn "env: invalid flag " Flag))
+  [ready _ [] _] -> (bf.usage "env: need at least one port")
+  [ready Root Requested Cmd] ->
     (let Base (bf.registry-base)
          Abs (bf.clean-path (bf.resolve (value *bf-caller*) Root (fs.parent Base)))
          Names (bf.adapter-names)
          Selected (bf.env-selection (bf.port-selection Requested Names []))
          Inputs (map (bf.toolchain Abs) Selected)
-         Args (append Inputs ["--command" | (bf.env-command Cmd)])
-         (bf.foreground ["nix" "shell" | Args])))
+         Args (bf.env-argv Inputs Cmd (bf.environment "SHELL" "") (value *bf-self*))
+         (bf.foreground Args)))
 
 (define bf.env-selection
   [unknown X] -> (bf.usage (cn "env: unknown port " X))
   Names -> Names)
 
-(define bf.env-command
-  [] -> [(bf.environment "SHELL" "sh")]
-  ["bifrost" | Args] -> [(value *bf-self*) | Args]
-  Cmd -> Cmd)
-
 (define bf.toolchain
   Root Port -> (let Dir (fs.join Root Port)
                    (if (bf.unwrap (fs.exists? (fs.join Dir "flake.nix")))
-                       (bf.concat ["path:" Dir "#toolchain"])
+                       Dir
                        (bf.usage (cn "env: no port flake at " Dir)))))
 
 (define bf.shaker
@@ -52,19 +40,23 @@
          Supported (if (= "" (bf.get Config "unavailable" "")) true (bf.usage "install: unsupported kernel"))
          Bin (hd (tl (bf.discover Base Name)))
          Note (pr "bifrost: note: mutable install backends are a fallback; prefer `bifrost env PORT -- COMMAND`c#10;" (sterror))
-         (cond ((and (not Force) (bf.current Config Bin))
-                (output "~A is already installed (~A). Use --force to reinstall.~%" Name Bin))
-               ((and (not Force) (= "experimental" (bf.get Config "status" "")))
-                (bf.usage (cn "install: experimental port needs --force: " Name)))
-               (true (bf.install-via Base Name Config Method Git Ref)))))
+         Decision (bf.begin-install Name (bf.get Config "kernel" "") (bf.get Config "status" "")
+                                    Force Bin (and (not Force) (bf.current Config Bin)))
+         (if (= (bf.install-message Decision) -1)
+             (bf.install-via Base Name Config Method Git Ref) done)))
+
+(define bf.install-message
+  [Code Out Err] ->
+    (let Warning (if (= Err "") done (pr (cn Err (n->string 10)) (sterror)))
+         Notice (if (= Out "") done (output "~A~%" Out))
+         (if (> Code 0) (bf.stop Code) Code)))
 
 (define bf.current
   _ "" -> false
   Config Bin -> (bf.kernel-probe (bf.get Config "kernel" "") Config Bin))
 
 (define bf.kernel-probe
-  "" _ _ -> true
-  (@s "bounded-" _) _ _ -> true
+  K _ _ -> true where (not (bf.check-install K "" "" true))
   K Config Bin ->
     (let T (bf.get Config "eval" ["{bin}" "-e" "{expr}"])
          Cmd (bf.front-command Config Bin T [object ["expr" "(version)"]])
@@ -83,16 +75,16 @@
          Settings [(bf.get Spec "method" "") (bf.get Spec "needs" []) (bf.get Spec "package" "")
                    (bf.get Spec "lua_version" "") (bf.get Spec "version" "")]
          Plan (bf.install-plan Name Method Settings)
-         Steps (bf.steps Config Git Ref Spec Plan)
-         Needed (map (fn bf.need-tool) (hd (tl Plan)))
-         Start (output "installing ~A via ~A ...~%" Name (hd Plan))
-         Built (map (fn bf.step) Steps)
-         Bin (hd (tl (bf.discover Base Name)))
-         (if (bf.current Config Bin) (output "installed ~A -> ~A~%" Name Bin)
-             (error "installation did not produce a matching ~A launcher" Name))))
+         Start (bf.install-message (bf.check-backend Name (bf.get Config "env" "") Plan
+                                                     (json.stringify (hd Plan) []) (fn bf.need-tool)))
+         Steps (bf.steps Name Config Git Ref Spec Plan)
+         Built (bf.run-recipe Steps (fn bf.step))
+         Bin (if Built (hd (tl (bf.discover Base Name))) "")
+         (bf.install-message (bf.finish-install Name (bf.get Config "env" "") (bf.get Config "kernel" "")
+                                               Built Bin (bf.current Config Bin)))))
 
 (define bf.steps
-  Config Git Ref Spec ["git-build" _ _] ->
+  Name Config Git Ref Spec ["git-build" _ _] ->
     (let Build (bf.get Config "build" [])
          Key (bf.get Config "env" "")
          Remote (bf.prefer Git (bf.environment (cn Key "_GIT") "") (bf.get Spec "git" ""))
@@ -102,19 +94,14 @@
          Valid (if (or (= Dir "") (or (= Commands []) (= Commands [[]])))
                    (bf.usage "install: missing build recipe") true)
          Existing (bf.unwrap (fs.exists? (fs.join (bf.resolve (value *bf-caller*) Dir "") ".git")))
-         (if (or (and (not Existing) (= Remote "")) (or (bf.leading-dash Remote) (bf.leading-dash Pin)))
-             (bf.usage "install: invalid git remote or ref")
-             (bf.git-plan Dir Remote Pin Existing (bf.get Build "out" "") Commands)))
-  _ _ _ _ [_ _ []] -> (bf.usage "install: missing or unknown method")
-  _ _ _ _ [_ _ Args] -> [["" Args []]])
-
-(define bf.leading-dash
-  (@s "-" _) -> true
-  _ -> false)
+         Problem (bf.git-problem Name Key Dir Remote Pin Existing)
+         (if (= Problem "") (bf.git-plan Dir Remote Pin Existing (bf.get Build "out" "") Commands)
+             (bf.install-message [2 "" Problem])))
+  _ _ _ _ _ [_ _ Args] -> [["" Args []]])
 
 (define bf.need-tool
   Name -> (if (bf.guard ["sh" "-c" "command -v c#34;$1c#34;" "sh" Name])
-              true (bf.usage (cn "install: missing tool " Name))))
+              "" (json.stringify Name [])))
 
 (define bf.guard
   [] -> false
@@ -124,10 +111,10 @@
       (/. E false)))
 
 (define bf.step
-  [_ _ Guard] -> done where (bf.guard Guard)
-  [Cwd [Bin | Args] _] ->
+  [guard _ Args] -> (bf.guard Args)
+  [run Cwd [Bin | Args]] ->
     (let Caller (value *bf-caller*)
          Dir (bf.resolve Caller Cwd Caller)
          Shown (pr (make-string "  $ ~A~%" (bf.separate " " [Bin | Args])) (sterror))
          Child (bf.unwrap (process.spawn Bin Args [[cwd Dir] [stdin null]]))
-         (bf.wait Child [])))
+         (do (bf.wait Child []) true)))

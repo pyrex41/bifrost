@@ -1,6 +1,6 @@
 (define bf.dispatch
   bench [_ | Args] W -> (bf.bench-options W (bf.image-flags "bench" Args))
-  env [_ | Args] _ -> (bf.env-options Args (bf.environment "BIFROST_PORTS_ROOT" "") [])
+  env [_ | Args] _ -> (bf.env-run (bf.env-options Args (bf.environment "BIFROST_PORTS_ROOT" "") []))
   skills ["skills" | Rest] W -> (bf.skills Rest W)
   Action [Verb | Args] _ -> (bf.dispatch-options Verb (bf.image-flags Verb Args))
     where (element? Action [launch install build use impls])

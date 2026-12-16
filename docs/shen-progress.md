@@ -437,3 +437,22 @@ writers or guarantee recovery after a crash.
 ### Deployment reports
 
 Both launchers pass normalized target results to the same Shen decision and reporting code. It ignores unavailable targets, rejects comparisons with fewer than two participants and preserves individual successful cells when a build fails. Go still quotes arbitrary output bytes. The image uses its JSON encoder. Run `go test -run TestDeployment .` and `image/verify.sh` for exact disagreement, missing marker, unavailable toolchain and failed build diagnostics.
+
+### Mutable installers and Nix environments
+
+Both launchers use `shen/install.shen` to decide when to reuse a launcher,
+require force, check backend prerequisites, validate Git inputs, skip a
+guarded fetch and verify the installed launcher. Go retains PATH lookup,
+version probes and process execution. It checks a new launcher's version
+for Git builds, Lua and explicit kernel selections. The Shen/JIT image
+checks all new launchers with a probeable kernel. Its foreground process
+preserves child exit codes. A failed backend returns 1 in the Go CLI.
+
+The shared environment parser stops at the command separator. Shen builds
+the Nix arguments from validated directories. The pack layer supplies the
+standalone executable for recursive calls, including a shell named bifrost.
+
+Run `shen/verify.sh` for the full and sliced controllers and `image/verify.sh`
+for open and closed builds. The controller kernel occupies 21,031 bytes.
+The installer fixtures use a local Git repository and recording executables.
+They exercise recipe semantics without installing third-party software.

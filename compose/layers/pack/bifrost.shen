@@ -15,6 +15,6 @@
   (with (do (pack.clean (value *bf-root*)) (shen-jit.exit Code))))
 
 (target "tools.shen")
-(replace-expressions bf.env-command
+(replace-expressions bf.env-run
   (match (value *bf-self*))
   (with (pack.self)))
