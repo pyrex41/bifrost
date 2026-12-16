@@ -38,3 +38,11 @@ func TestDeploymentReport(t *testing.T) {
 		}
 	}
 }
+
+func TestDeploymentFailedWithMarker(t *testing.T) {
+	results := map[string]*implResult{"a": {Status: "FAIL", Norm: "ok before error"}, "b": {Status: "PASS", Norm: "ok"}}
+	got := deployVerdict(results, "ok")
+	if got.Verdict != "FAIL" || results["a"].Status != "FAIL" || results["b"].Status != "PASS" || got.Detail != "artifact build/run failed: a(ok before error)" {
+		t.Fatalf("marker masked process result: %+v, a=%+v b=%+v", got, results["a"], results["b"])
+	}
+}
