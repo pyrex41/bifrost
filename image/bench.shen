@@ -49,7 +49,7 @@
                      (= Status "") Rev true (cn Rev "+dirty"))))
 
 (define bf.bench-number
-  [number Token] -> (let Checked (json.number Token) N (hd (read-from-string Token))
+  [number Token] -> (let Checked (json.number Token) N (hd (read-from-string-unprocessed Token))
                          (if (bf.report.positive N) N (simple-error "invalid benchmark sample")))
   N -> N where (bf.report.positive N)
   _ -> (simple-error "missing benchmark number"))

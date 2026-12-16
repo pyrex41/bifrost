@@ -286,3 +286,30 @@ It is tested independently against missing, repeated and unavailable
 selections, a single port, duplicate executables, a mismatched kernel
 and the composed user-code and text-manifest faults. The pre-option
 13-port run does not establish coverage for subsequent source revisions.
+
+## Independent replay and closed POSIX builds
+
+The Swift stage-2 test builds both kernels from the pinned bare image.
+It runs controller assertions, calls the emitted shaker and executes
+the resulting Fibonacci program. See [replay instructions](../qualification/README.md).
+On macOS arm64 the full and sliced exports yielded identical downstream
+files. A Linux Swift 6.4.3 trial failed when compiling the pinned
+Shen/Swift Runner subclass of Thread. The macOS bundle job owns Swift
+replay. Linux keeps the four-host export comparison and Shen/Go replay.
+
+A wrapper that printed 42 and then exited 17 initially passed int-mul
+under the default launcher's --qualify flag. Both launchers now reject
+this case and record the child status. The shared Shen process check
+also rejects timeouts and incomplete captures. Ordinary exploratory
+runs retain their historical treatment of negative examples.
+
+The closed Bifrost image requires explicit retention of filesystem and
+process foreign procedures. The remaining evaluator dependency came
+from benchmark parsing. Using read-from-string-unprocessed on validated
+JSON numbers removed it. On macOS arm64, the same sources produced
+4,932,368 bytes open and 904,872 bytes closed, excluding the two shared
+libraries and data. Both executables produced identical qualification
+reports for int-mul and recursion-fib-file across thirteen hosts.
+Yggdrasil's bare image cannot make this switch directly. Its closed
+build traced yggdrasil.check through shen.assumetypes and declare to
+shen-jit.eval-kl.

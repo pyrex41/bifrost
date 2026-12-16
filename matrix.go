@@ -152,6 +152,7 @@ func (s suite) cwdFor(c aCase) string {
 
 type implResult struct {
 	ProtocolError string
+	Truncated     bool
 	Raw           string
 	Norm          string
 	Status        string // PASS | FAIL | DIVERGE | SKIP
@@ -173,22 +174,16 @@ func runCaseOnImpl(im Impl, c aCase, s suite, programsDir string, heavyTimeout t
 		to = heavyTimeout
 	}
 	cwd := s.cwdFor(c)
-	switch c.Mode {
-	case "version":
-		r := runInvocation(buildArgv(im, c, programsDir), to, false, cwd)
-		ok := !r.Timeout && strings.Contains(r.Out, c.Contains)
-		return &implResult{Raw: r.Out, Norm: normalize(r.Out, s.ExtraPrefixes), Ok: ok, Timeout: r.Timeout, Rc: r.Rc}
-	case "repl-eof":
-		r := runInvocation(buildArgv(im, c, programsDir), to, true, cwd)
-		return &implResult{Raw: r.Out, Norm: normalize(r.Out, s.ExtraPrefixes), Ok: !r.Timeout, Timeout: r.Timeout, Rc: r.Rc}
-	default: // eval / script
-		script := c.Mode == "script" && len(im.Cfg.MatrixScript) > 0
-		if script {
-			im.Cfg.Script = im.Cfg.MatrixScript
-		}
-		r := runInvocation(buildArgv(im, c, programsDir), to, false, cwd)
-		return matrixObservation(r, script, c.Mode == "eval" && im.Cfg.QuotedEval, s.ExtraPrefixes)
+	script := c.Mode == "script" && len(im.Cfg.MatrixScript) > 0
+	if script {
+		im.Cfg.Script = im.Cfg.MatrixScript
 	}
+	r := runInvocation(buildArgv(im, c, programsDir), to, c.Mode == "repl-eof", cwd)
+	if c.Mode == "version" || c.Mode == "repl-eof" {
+		ok := !r.Timeout && (c.Mode == "repl-eof" || strings.Contains(r.Out, c.Contains))
+		return &implResult{Raw: r.Out, Norm: normalize(r.Out, s.ExtraPrefixes), Ok: ok, Timeout: r.Timeout, Rc: r.Rc, Truncated: r.Truncated}
+	}
+	return matrixObservation(r, script, c.Mode == "eval" && im.Cfg.QuotedEval, s.ExtraPrefixes)
 }
 
 // Preserve raw evidence. Only the matrix adapter decodes the Wasm CLI framing.
@@ -214,7 +209,7 @@ func matrixObservation(r runResult, script, quoted bool, prefixes []string) *imp
 func resultFromInvocation(r runResult, extraPrefixes []string) *implResult {
 	result := &implResult{
 		Raw: r.Out, Norm: normalize(r.Out, extraPrefixes),
-		Timeout: r.Timeout, Rc: r.Rc,
+		Timeout: r.Timeout, Rc: r.Rc, Truncated: r.Truncated,
 	}
 	if r.Rc == 3 || hasCapabilitySkip(result.Norm) {
 		result.Status = "SKIP"

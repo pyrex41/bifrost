@@ -200,9 +200,10 @@ func (c *cappedBuffer) String() string {
 
 // runResult captures the portable process outcome used by the matrix.
 type runResult struct {
-	Rc      int // -1 if unknown/timeout
-	Out     string
-	Timeout bool
+	Rc        int // -1 if unknown/timeout
+	Out       string
+	Truncated bool
+	Timeout   bool
 }
 
 // runInvocation runs argv, capturing combined stdout+stderr. cwd optional.
@@ -235,7 +236,7 @@ func runInvocation(argv []string, timeout time.Duration, stdinEOF bool, cwd stri
 			return runResult{Rc: -1, Out: "launcher error: " + err.Error(), Timeout: false}
 		}
 	}
-	return runResult{Rc: rc, Out: buf.String(), Timeout: false}
+	return runResult{Rc: rc, Out: buf.String(), Truncated: buf.truncated}
 }
 
 // aCase is a single corpus/suite case (the JSON shape in cases/*.json and suite

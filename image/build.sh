@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 dest=${1:?new image directory}
+case ${2:---closed} in
+  --open) set -- --open ;;
+  --closed) set -- --closed ;;
+  *) echo "expected --open or --closed" >&2; exit 2 ;;
+esac
 mkdir "$dest"
 dest=$(cd "$dest" && pwd)
 cd "$(dirname "$0")/.."
@@ -26,7 +31,18 @@ jitdir=$(dirname "$jit")
 for lib in fs process; do
   (cd "$dest" && CFLAGS=-O2 sh "$jitdir/lib/build-$lib.sh" "shen-$lib.so")
 done
-(cd "$work" && "$jit" build bifrost.shenmod --open -o "$dest/bifrost-image")
+# FFI procedures are opaque to the closed builder. Keep the adapter
+# declarations from the same pinned distribution that supplies the C code.
+if [ "$1" = --closed ]; then
+  for source in fs process/process; do
+    names=$(awk '/^\(define-foreign(-procedure)? / {print $2}' "$jitdir/lib/$source.shen")
+    test -n "$names"
+    for name in $names; do
+      set -- "$@" --keep "${source%%/*}.$name"
+    done
+  done
+fi
+(cd "$work" && "$jit" build bifrost.shenmod "$@" -o "$dest/bifrost-image")
 cp -R skills programs benchmarks/sum-mid.sjk image/bifrost LICENSE "$dest/"
 mkdir "$dest/jit-licenses"
 cp "$(dirname "$jit")"/LICENSE*.txt "$dest/jit-licenses/"

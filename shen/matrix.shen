@@ -234,3 +234,10 @@
   ["PASS" | Rest] -> (bf.all-participate Rest)
   ["DIVERGE" | Rest] -> (bf.all-participate Rest)
   _ -> false)
+
+\\ A matching value printed before failure cannot qualify an execution.
+(define bf.process-error
+  _ true _ -> "process timed out"
+  _ _ true -> "output truncated"
+  0 false false -> ""
+  Code _ _ -> (cn "exit " (str Code)))

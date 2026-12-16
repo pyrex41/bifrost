@@ -29,7 +29,9 @@ bifrost --qualify --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-pa
 
 Select cases for the kernel under test. A skipped or missing cell, an
 unavailable requested launcher, repeated selection, missing case or fewer
-than two distinct ports fails qualification. Documented divergences stay
+than two distinct ports fails qualification. Each process must finish
+successfully, even when it prints the expected answer before exiting.
+Use `--only` for case names. Documented divergences stay
 visible. For the heavy comparison the launcher repeats each export and
 checks both manifests and user KLambda. The regular matrix remains useful
 for exploratory runs with partial coverage.

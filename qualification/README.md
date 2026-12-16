@@ -95,7 +95,7 @@ Run `qualification/replay-swift.sh` with absolute paths in
 216346c9ae08e6bd3678dbeb3a6ba8db33e72c1c), `BIFROST_YGGDRASIL_DIR`
 (the pinned checkout) and `BIFROST_YGGDRASIL_IMAGE` (its bare image).
 The image generates both full and sliced KLambda. Swift boots each emitted
-kernel, executes seven controller assertions and uses the exported shaker
+kernel, executes eleven controller assertions and uses the exported shaker
 to compile Fibonacci. It then boots each resulting Fibonacci kernel and
 executes its program. The test compares stdout and both downstream trees.
 The test appends only KLambda entry calls and assertions to user code.

@@ -93,7 +93,22 @@ func executeCases(cases []aCase, available map[string]Impl, s suite, programsDir
 			res = evaluateCase(c, available, s, programsDir, timeoutHeavy)
 		}
 		if qualify {
-			statuses := resultCells(res, sortedKeys(available))
+			names := sortedKeys(available)
+			// A golden value can be printed before a crash. Preserve the
+			// normal matrix's historical treatment of negative examples.
+			for _, name := range names {
+				r := res.PerImpl[name]
+				if r == nil || r.Status == "SKIP" {
+					continue
+				}
+				issue := kl.GetString(shenCall("bf.process-error", kl.MakeNumber(float64(r.Rc)), controllerBool(r.Timeout), controllerBool(r.Truncated)))
+				if issue != "" {
+					r.Status = "FAIL"
+					res.Verdict = "FAIL"
+					res.Detail += fmt.Sprintf(" %s: %s", name, issue)
+				}
+			}
+			statuses := resultCells(res, names)
 			row := stringList(shenCall("bf.coverage-verdict", kl.MakeString(res.Verdict), shenStrings(statuses), kl.MakeString(res.Detail)))
 			res.Verdict, res.Detail = row[0], row[1]
 		}

@@ -32,6 +32,10 @@ grep 'requires distinct' "$work/single"
 grep -Fx 'Executed 72 cases on two ports' "$work/result"
 sed '$d' "$work/result" >"$work/verdicts"
 diff -u image/expected.txt "$work/verdicts"
+image/build.sh "$work/open" --open
+"$work/open/bifrost" --verdicts >"$work/baseline"
+cmp "$work/baseline" "$work/result"
+test "$(wc -c <"$work/a/bifrost-image")" -lt "$(wc -c <"$work/open/bifrost-image")"
 if BIFROST_SHEN_SCHEME="$BIFROST_SHEN_JIT" "$work/a/bifrost" int-mul >"$work/duplicate" 2>&1; then exit 1; fi
 grep 'unexpected host' "$work/duplicate"
 if "$work/a/bifrost" int-mul unknown >"$work/missing" 2>&1; then exit 1; fi

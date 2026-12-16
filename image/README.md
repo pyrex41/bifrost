@@ -188,3 +188,17 @@ export BIFROST_YGGDRASIL_DIR=/absolute/path/to/extracted/yggdrasil-bundle
 Unset BIFROST_YGGDRASIL_BIN and YGGDRASIL_BIN if they point elsewhere.
 The directory supplies both the launcher and the fixture. This command
 requires neither repository, Go nor shen-compose.
+
+### Closed and open builds
+
+The default build uses Shen/JIT's closed mode. The builder follows calls
+from `bf.image-main` and retains the foreign procedures declared by the
+pinned filesystem and process libraries. The program passes user expressions
+to the selected host. Benchmark number tokens pass through JSON validation
+and the unprocessed reader so they need no macro expansion or evaluator.
+
+Use `image/build.sh /tmp/bifrost-open --open` for the reference profile.
+`image/verify.sh` builds both profiles, compares the two-port verdicts and
+checks that the closed executable is smaller. Only the closed version goes
+in the POSIX archive. Both profiles need the adapter libraries beside the
+image. The Go distribution uses a separate embedded runtime.

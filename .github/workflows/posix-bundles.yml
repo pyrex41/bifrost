@@ -17,7 +17,7 @@ jobs:
             target: macos-arm64
             suffix: ""
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Verify pinned build inputs
@@ -49,6 +49,25 @@ jobs:
           scripts/build-posix-bundle.sh "$RUNNER_TEMP/repeat"
           cmp "$RUNNER_TEMP/bundle/"*.tar.gz "$RUNNER_TEMP/repeat/"*.tar.gz
           scripts/verify-posix-bundle.sh "$RUNNER_TEMP/bundle/"*.tar.gz
+      - name: Independently execute both emitted kernels and applications in Swift
+        if: runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export YGGDRASIL_HOST="$BIFROST_SHEN_JIT"
+          git init -q "$RUNNER_TEMP/shaker"
+          git -C "$RUNNER_TEMP/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          git -C "$RUNNER_TEMP/shaker" checkout --detach FETCH_HEAD
+          "$RUNNER_TEMP/shaker/scripts/build-image.sh" "$RUNNER_TEMP/ygg-image"
+          port="$RUNNER_TEMP/swift-port"
+          git init -q "$port"
+          git -C "$port" fetch --depth 1 https://github.com/pyrex41/shen-swift.git 216346c9ae08e6bd3678dbeb3a6ba8db33e72c1c
+          git -C "$port" checkout --detach FETCH_HEAD
+          swift build --package-path "$port" -c release --product shen-swift
+          export BIFROST_SHEN_SWIFT="$(swift build --package-path "$port" -c release --show-bin-path)/shen-swift"
+          export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
+          qualification/replay-swift.sh
       - uses: actions/upload-artifact@v4
         with:
           name: bifrost-posix-${{ matrix.target }}

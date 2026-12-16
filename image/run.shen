@@ -63,13 +63,17 @@
   Mode _ Bin A C -> (bf.front-command A Bin (bf.get A Mode []) C) where (element? Mode ["repl" "version" "eval"])
   Mode _ _ _ _ -> (error "unsupported case mode ~A" Mode))
 
+(define bf.child-error
+  (:process.exited Code) -> (bf.process-error Code false false)
+  _ -> "process interrupted")
+
 (define bf.observe
   (:result.err (@p E _)) _ _ _ _ -> (error "child process failed ~A" (io.error-message E))
   (:result.ok R) Mode C Path Adapter ->
     (let Raw (buffer.string (process.output-bytes R))
          Ok (process.success? R)
          (cond ((= (process.status R) (:process.exited 3)) [(bf.text Raw) skipped])
-               ((not Ok) (error "child failed ~A" (buffer.string (process.error-bytes R))))
+               ((not Ok) (error "child failed ~A ~A" (bf.child-error (process.status R)) (buffer.string (process.error-bytes R))))
                ((= Mode "repl-eof") [(bf.text Raw) true])
                ((= Mode "special-hush") [(if (= "" (read-file-as-string Path)) "empty" "written") true])
                ((= Mode "version") [(bf.text Raw) (bf.includes (explode (bf.get C "contains" "")) (explode Raw))])
@@ -158,7 +162,7 @@
 
 (define bf.image-args
   [Work Caller Self | Args] ->
-    (do (set *bf-qualify* false) (set *bf-shake* false) (set *bf-self* Self) (bf.configure Work Caller)
+    (do (set *bf-qualify* false) (set *bf-listed* false) (set *bf-shake* false) (set *bf-self* Self) (bf.configure Work Caller)
     (bf.dispatch (bf.route Args) Args Work)))
 
 (define bf.options
@@ -168,7 +172,7 @@
   ["--json" | Xs] W P O _ H -> (bf.options Xs W P O json H)
   [(@s "--only=" Names) | Xs] W P O F H -> (bf.options ["--only" Names | Xs] W P O F H)
   [(@s "--impls=" Names) | Xs] W P O F H -> (bf.options ["--impls" Names | Xs] W P O F H)
-  ["--list" | Xs] W P O _ H -> (bf.options Xs W P O listing H)
+  ["--list" | Xs] W P O _ H -> (do (set *bf-listed* true) (bf.options Xs W P O listing H))
   ["--verdicts" | Xs] W P O _ H -> (bf.options Xs W P O verdicts H)
   ["--qualify" | Xs] W P O F H -> (do (set *bf-qualify* true) (bf.options Xs W P O F H))
   ["--shake" | Xs] W P O F H -> (do (set *bf-shake* true) (bf.options Xs W P O F H))
@@ -177,7 +181,8 @@
   ["--impls" Names | Xs] W P O F H ->
     (bf.options Xs W (bf.select-ports (bf.csv Names "")) O F H)
   [(@s "--" X) | _] _ _ _ _ _ -> (error "unsupported option --~A" X)
-  Names W P [] _ H -> (bf.image-run W P Names verdicts H)
+  Names W P [] _ H -> (if (value *bf-qualify*) (simple-error "qualification requires --only for case names")
+                           (bf.image-run W P Names verdicts H))
   _ _ _ _ _ _ -> (simple-error "unexpected arguments"))
 
 (define bf.list-input
@@ -242,7 +247,7 @@
         Valid (if (or (= Only []) (= (length Only) (length Cases))) true
                   (simple-error "unknown, repeated or unavailable case"))
         Problem (if (value *bf-qualify*)
-                    (if (= F listing) "cannot qualify a listing"
+                    (if (value *bf-listed*) "cannot qualify a listing"
                       (bf.coverage Ports Ports Only (map (/. C (bf.get C "name" "")) Cases))) "")
         (if (= Problem "") (bf.dispatch-report F W (bf.ports Ports) Cases)
                            (simple-error Problem))))
