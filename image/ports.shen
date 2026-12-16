@@ -1,5 +1,17 @@
+(set *bf-languages*
+  [["shen-cl" "Common Lisp"]
+   ["shen-go" "Go"]
+   ["shen-erl" "Erlang"]
+   ["shen-rust" "Rust"]
+   ["shen-lua" "Lua"]
+   ["ShenScript" "JavaScript"]
+   ["shen-julia" "Julia"]
+   ["shen-swift" "Swift"]
+   ["shen-truffle" "Java"]
+   ["shen-c" "C"]])
+
 (define bf.select-ports
-  Names -> (let Ports (bf.filter (/. Name (element? Name Names)) ["shen-scheme" "shen-jit" "shen-wasm"])
+  Names -> (let Ports (bf.filter (/. Name (element? Name Names)) (bf.adapter-names))
                 (if (and (> (length Ports) 1) (= (length Ports) (length Names)))
                     Ports (simple-error "image requires distinct supported ports"))))
 
@@ -7,12 +19,22 @@
   [Name ""] -> (error "launcher missing for ~A" Name)
   ["shen-scheme" Bin] -> (bf.require-port Bin "chez-scheme")
   ["shen-jit" Bin] -> (bf.require-port Bin "shen-jit")
+  ["shen-joy" _] -> (simple-error "shen-joy is a bounded image target, use bench")
   ["shen-wasm" Bin] ->
     (let R (process.run Bin ["eval" "(cn (version) (implementation))"] (buffer.new 0)
                    [[timeout 10000] [stdout-limit 4096] [stderr-limit 4096]])
          Text (bf.trim (buffer.string (process.output-bytes (bf.success R))))
          (if (bf.starts (explode "c#34;43.7Self-Hosted Shen 43.7 -> WasmGC ") (explode Text))
-             true (error "unexpected host ~A for shen-wasm" Text))))
+             true (error "unexpected host ~A for shen-wasm" Text)))
+  [Name Bin] ->
+    (let Adapter (bf.get (value *bf-adapters*) Name [])
+         Case [object ["expr" "(make-string c#34;~A~Ac#34; (version) (language))"]]
+         Cmd (bf.front-command Adapter Bin (bf.get Adapter "eval" []) Case)
+         R (process.run (hd Cmd) (tl Cmd) (buffer.new 0)
+                        [[timeout 30000] [stdout-limit 4096] [stderr-limit 4096]])
+         Text (bf.trim (buffer.string (process.output-bytes (bf.success R))))
+         Expected (cn (bf.environment "SHEN_KERNEL" "43.7") (bf.lookup Name (value *bf-languages*) "unsupported"))
+         (if (= (bf.unquote (explode Text) Text) Expected) true (error "unexpected host ~A for ~A" Text Name))))
 
 (define bf.literal-body
   "" -> ""

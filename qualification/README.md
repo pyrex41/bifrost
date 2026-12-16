@@ -29,15 +29,17 @@ excludes cells skipped because of kernel mismatch or missing capability.
 ## Full and sliced execution across hosts
 
 The composition workflow runs the integration test below with absolute
-paths in BIFROST_SHEN_JIT, BIFROST_SHEN_SCHEME, BIFROST_SHEN_WASM,
+paths in BIFROST_SHEN_JIT, BIFROST_SHEN_SCHEME, BIFROST_SHEN_WASM, BIFROST_SHEN_GO,
 BIFROST_YGGDRASIL_BIN, BIFROST_YGGDRASIL_IMAGE and BIFROST_YGGDRASIL_DIR.
 The Wasm launcher's tsx must be on PATH.
 
 ```sh
+export BIFROST_SHEN_GO="$(mktemp -d)/shen-go"
+go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
 go test -tags joint -count=1 -v -run '^TestSavedImageParity$' .
 ```
 
-The test requires three distinct external launchers, the embedded worker
+The test requires four distinct external launchers, the embedded worker
 and a separately built Go-free Yggdrasil image. Each produces full and
 sliced Fibonacci artifacts. Within each mode the kernels and both
 manifests must match byte for byte. Bifrost compares the user code with
@@ -47,3 +49,8 @@ It checks both the program's own output (6765) and a separate call (55).
 The verifier does not install the host's accelerated kernel functions.
 This is execution evidence for Fibonacci. The worker and independent
 execution process share the Shen/Go VM implementation.
+
+
+Set BIFROST_EXTRA_HOSTS to a space-separated list of additional environment
+variable names, such as BIFROST_SHEN_CL. Each must hold an absolute path
+to a distinct executable. Missing paths and unsuccessful exports fail the test.

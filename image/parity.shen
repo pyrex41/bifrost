@@ -36,8 +36,12 @@
 (define bf.export
   Work Ygg File [Name Bin] ->
     (let Dir (bf.scratch (fs.temp-directory Work "shake-"))
-         R (process.run Ygg ["shake" File Dir "--host" Bin] (buffer.new 0)
-              [[timeout 120000] [stdout-limit 1048576] [stderr-limit 1048576]])
+         Adapter (bf.get (value *bf-adapters*) Name [])
+         Prefix (bf.get Adapter "launcher" [])
+         Host (bf.separate " " (append Prefix [Bin]))
+         Style (if (= Name "shen-lua") ["--eval-style" "positional"] [])
+         R (process.run Ygg ["shake" File Dir "--host" Host | Style] (buffer.new 0)
+              [[timeout 300000] [stdout-limit 1048576] [stderr-limit 1048576]])
          Ok (bf.export-ok R Name)
          (bf.artifacts Dir)))
 

@@ -61,12 +61,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify three independent stage-1 hosts
+      - name: Verify four distinct stage-1 hosts
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
           git init -q shaker
-          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 6d4f5f643e5153e0f16fa66cc84c9fcb4cf9774f
+          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 3cb93465c0465c441a2e472f9f5c7be5f325cf39
           git -C shaker checkout --detach FETCH_HEAD
           (cd shaker && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
           (cd shaker && YGGDRASIL_HOST=$(command -v shen-jit) scripts/build-image.sh "$RUNNER_TEMP/ygg-image")
@@ -82,6 +82,8 @@ jobs:
           export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
           export PATH="$PWD/wasm/node_modules/.bin:$PATH"
           cd "$GITHUB_WORKSPACE"
+          export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
+          go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
           go test -tags joint -count=1 -v -run '^TestSavedImageParity$' .
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-scheme,shen-wasm --heavy --only yggdrasil-shake-parity > parity.txt
           grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
@@ -93,6 +95,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
       - name: Prepare pinned ports and the dynamic JIT runtime
         run: |
           set -euo pipefail
@@ -109,11 +114,16 @@ jobs:
           fetch shen-compose "$compose" "shen-compose-$compose-linux-x86_64-static" "$(field linux_x86_64_static_sha256)"
           echo "COMPOSE=$RUNNER_TEMP/shen-compose-$compose-linux-x86_64-static/shen-compose" >>"$GITHUB_ENV"
           echo "BIFROST_SHEN_JIT=$RUNNER_TEMP/shen-jit-$jit-linux-x86_64/shen-jit" >>"$GITHUB_ENV"
-          if ! dpkg-query -W -f='${Status}' uuid-dev 2>/dev/null | grep -qx 'install ok installed'; then
+          if ! dpkg-query -W -f='${Status}' uuid-dev 2>/dev/null | grep -qx 'install ok installed' || ! command -v luajit >/dev/null; then
             sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
             sudo apt-get "${sources[@]}" update -qq
-            sudo apt-get "${sources[@]}" install -y uuid-dev
+            sudo apt-get "${sources[@]}" install -y uuid-dev luajit
           fi
+          lua="$RUNNER_TEMP/lua"
+          git init -q "$lua"
+          git -C "$lua" fetch --depth 1 https://github.com/pyrex41/shen-lua.git "$(jq -er '.["shen-lua"].install.ref' adapters.json)"
+          git -C "$lua" checkout --detach FETCH_HEAD
+          echo "BIFROST_SHEN_LUA=$lua/bin/shen" >>"$GITHUB_ENV"
           src="$RUNNER_TEMP/scheme"
           git init -q "$src"
           git -C "$src" fetch --depth 1 https://github.com/pyrex41/shen-scheme.git "$(jq -r '.["shen-scheme"].install.ref' adapters.json)"
@@ -135,10 +145,12 @@ jobs:
           set -euo pipefail
           export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
           git init -q "$BIFROST_YGGDRASIL_DIR"
-          git -C "$BIFROST_YGGDRASIL_DIR" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 6d4f5f643e5153e0f16fa66cc84c9fcb4cf9774f
+          git -C "$BIFROST_YGGDRASIL_DIR" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git 3cb93465c0465c441a2e472f9f5c7be5f325cf39
           git -C "$BIFROST_YGGDRASIL_DIR" checkout --detach FETCH_HEAD
           wasm="$RUNNER_TEMP/wasm"
           image/prepare-wasm.sh "$BIFROST_YGGDRASIL_DIR" "$wasm"
           export PATH="$wasm/node_modules/.bin:$PATH"
           export BIFROST_SHEN_WASM="$wasm/scripts/shen-wasm-cli.mjs"
+          export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
+          go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
           image/verify-parity.sh

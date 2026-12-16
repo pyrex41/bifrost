@@ -130,7 +130,7 @@
 
 (define bf.version-try
   _ _ [] -> "?"
-  Config Bin [[] | Ts] -> (bf.version-try Config Bin Ts)
+  Config Bin [T | Ts] -> (bf.version-try Config Bin Ts) where (element? T [[] null])
   Config Bin [T | Ts] ->
     (let Cmd (bf.front-command Config Bin T [object ["expr" "(version)"]])
          Result (process.run (hd Cmd) (tl Cmd) (buffer.new 0) [[cwd (value *bf-caller*)] [timeout 30000]])

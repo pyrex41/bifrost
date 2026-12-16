@@ -23,6 +23,12 @@ elif [ "$5" -ef "$BIFROST_SHEN_JIT" ]; then
   echo jit
 elif [ -n "${BIFROST_SHEN_WASM:-}" ] && [ "$5" -ef "$BIFROST_SHEN_WASM" ]; then
   echo wasm
+elif [ -n "${BIFROST_SHEN_GO:-}" ] && [ "$5" -ef "$BIFROST_SHEN_GO" ]; then
+  echo go
+elif [ -n "${BIFROST_SHEN_LUA:-}" ] && [ "$5" -ef "$BIFROST_SHEN_LUA" ]; then
+  test "$6" = --eval-style
+  test "$7" = positional
+  echo lua
 else
   exit 2
 fi >>"$LOG"
@@ -66,4 +72,30 @@ if [ -n "${BIFROST_SHEN_WASM:-}" ]; then
   grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' "$work/heavy"
   printf '%s\n' wasm wasm >>"$work/expected"
   diff -u "$work/expected" "$LOG"
+fi
+
+if [ -n "${BIFROST_SHEN_GO:-}" ]; then
+  runner="$work/controller/bifrost"
+  if BIFROST_SHEN_GO="$BIFROST_SHEN_JIT" "$runner" --impls shen-go,shen-jit --only int-mul >"$work/duplicate" 2>&1; then exit 1; fi
+  grep 'unexpected host' "$work/duplicate"
+  : >"$LOG"
+  "$runner" --impls shen-jit,shen-go,shen-scheme --heavy --json >"$work/go"
+  head -n1 "$work/go" | jq -e '
+    .available == ["shen-go","shen-scheme","shen-jit"] and
+    ([.cases[].impls[] | select(.status != "SKIP")] | length) == 218 and
+    .cases["namespace-externals-expression"].impls["shen-go"].status == "SKIP" and
+    .cases["yggdrasil-shake-parity"].verdict == "PASS"
+  ' >/dev/null
+  printf '%s\n' go go scheme scheme jit jit >"$work/go-expected"
+  diff -u "$work/go-expected" "$LOG"
+fi
+
+if [ -n "${BIFROST_SHEN_LUA:-}" ]; then
+  : >"$LOG"
+  "$work/controller/bifrost" --impls shen-jit,shen-lua --heavy \
+    --only version-probe-43.7,int-mul,recursion-fib-file,hush-file-write,yggdrasil-shake-parity >"$work/lua"
+  grep -E '^version-probe-43.7 +PASS +PASS +PASS$' "$work/lua"
+  grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' "$work/lua"
+  printf '%s\n' lua lua jit jit >"$work/lua-expected"
+  diff -u "$work/lua-expected" "$LOG"
 fi

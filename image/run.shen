@@ -54,17 +54,14 @@
   [X | Rest] C -> [(bf.substitute X C) | (bf.argv Rest C)])
 
 (define bf.command
-  "special-hush" _ _ -> ["eval" "-q" "-l" "hush.shen"]
-  "script" Adapter C -> (bf.template (bf.get Adapter "matrix_script" (bf.get Adapter "script" [])) C)
-  "version" Adapter C -> (bf.template (bf.get Adapter "eval" []) [object ["expr" "(version)"]])
-    where (= [] (bf.get Adapter "version" []))
-  "repl-eof" Adapter C -> (bf.command "repl" Adapter C)
-  Mode _ _ -> (error "unsupported case mode ~A" Mode) where (not (element? Mode ["repl" "script" "version" "eval"]))
-  Mode Adapter C -> (bf.template (bf.get Adapter Mode []) C))
-
-(define bf.template
-  ["{bin}" | Args] C -> (bf.argv Args C)
-  _ _ -> (simple-error "missing or unsupported adapter template"))
+  "special-hush" "shen-lua" Bin _ _ -> [Bin "-q" "hush.shen"]
+  "special-hush" _ Bin A C -> (bf.front-command A Bin ["{bin}" "eval" "-q" "-l" "hush.shen"] C)
+  "script" _ Bin A C -> (bf.front-command A Bin (bf.get A "matrix_script" (bf.get A "script" [])) C)
+  "version" _ Bin A _ -> (bf.front-command A Bin (bf.get A "eval" []) [object ["expr" "(version)"]])
+    where (element? (bf.get A "version" []) [[] null])
+  "repl-eof" Name Bin A C -> (bf.command "repl" Name Bin A C)
+  Mode _ Bin A C -> (bf.front-command A Bin (bf.get A Mode []) C) where (element? Mode ["repl" "version" "eval"])
+  Mode _ _ _ _ -> (error "unsupported case mode ~A" Mode))
 
 (define bf.observe
   (:result.err (@p E _)) _ _ _ _ -> (error "child process failed ~A" (io.error-message E))
@@ -86,10 +83,10 @@
                  (write-to-file (cn Work "/hush.shen")
                     (cn "(let S (open c#34;" (cn Name ".outc#34; out) (do (pr c#34;helloc#34; S) (close S)))"))) [])
          Adapter (bf.get (value *bf-adapters*) Name [])
-         Args (bf.command Mode Adapter C)
+         Cmd (bf.command Mode Name Bin Adapter C)
          Cwd (if (= Mode "special-hush") Work (bf.resolve (value *bf-root*) (bf.get C "cwd" "") (value *bf-default*)))
-         R (process.run Bin Args (buffer.new 0)
-             [[cwd Cwd] [timeout 10000] [stdout-limit 65536] [stderr-limit 65536]])
+         R (process.run (hd Cmd) (tl Cmd) (buffer.new 0)
+             [[cwd Cwd] [timeout 60000] [stdout-limit 65536] [stderr-limit 65536]])
          Pair (bf.observe R Mode C Path Adapter)
          Norm (hd Pair)
          Want (bf.get (bf.get C "table" []) Name (if (= Mode "special-hush") missing Norm))
@@ -209,7 +206,7 @@
 (define bf.image-report
   verdicts Ports Rows [Failures _] ->
     (do (map (fn bf.brief) Rows)
-        (output "Executed ~A cases on ~A ports~%" (length Rows) (if (= 2 (length Ports)) "two" "three"))
+        (output "Executed ~A cases on ~A ports~%" (length Rows) (cases (= 2 (length Ports)) "two" (= 3 (length Ports)) "three" true (str (length Ports))))
         (if (= Failures 0) done (simple-error "matrix failed")))
   matrix _ _ [Failures Lines] ->
     (do (bf.print-lines Lines) (if (= Failures 0) done (simple-error "matrix failed"))))

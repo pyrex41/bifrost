@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +25,7 @@ func TestSavedImageParity(t *testing.T) {
 	}
 	run := func(dir string, bin string, args ...string) string {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 310*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(ctx, bin, args...)
 		cmd.Dir = dir
@@ -50,21 +51,24 @@ func TestSavedImageParity(t *testing.T) {
 	}
 	cli := need("BIFROST_YGGDRASIL_BIN")
 	image := need("BIFROST_YGGDRASIL_IMAGE")
-	hosts := []string{need("BIFROST_SHEN_JIT"), need("BIFROST_SHEN_SCHEME"), need("BIFROST_SHEN_WASM")}
+	hosts := []string{need("BIFROST_SHEN_JIT"), need("BIFROST_SHEN_SCHEME"), need("BIFROST_SHEN_WASM"), need("BIFROST_SHEN_GO")}
+	for _, key := range strings.Fields(os.Getenv("BIFROST_EXTRA_HOSTS")) {
+		hosts = append(hosts, need(key))
+	}
 	for i, h := range hosts {
 		for _, other := range hosts[:i] {
 			a, e := os.Stat(h)
 			b, f := os.Stat(other)
 			if e != nil || f != nil || os.SameFile(a, b) {
-				t.Fatal("three distinct hosts required")
+				t.Fatal("distinct hosts required")
 			}
 		}
 	}
 	for _, mode := range []string{"slice", "full"} {
 		var reference map[string]string
 		files := map[string]string{}
-		for _, host := range append(hosts, "builtin", "image") {
-			label := mode + "-" + filepath.Base(host)
+		for index, host := range append(hosts, "builtin", "image") {
+			label := fmt.Sprintf("%s-%d-%s", mode, index, filepath.Base(host))
 			dir := filepath.Join(root, label)
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)
@@ -78,6 +82,9 @@ func TestSavedImageParity(t *testing.T) {
 				bin = image
 			} else {
 				args = append(args, "--host", host)
+				if host == os.Getenv("BIFROST_SHEN_LUA") {
+					args = append(args, "--eval-style", "positional")
+				}
 			}
 			run(root, bin, args...)
 			for _, name := range []string{"kernel.kl", "yggdrasil.manifest", "yggdrasil.manifest.txt"} {

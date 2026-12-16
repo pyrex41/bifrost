@@ -185,3 +185,22 @@ Both reported checksum d935564b and 96,012 steps. This checks integration
 only. The CLI cannot infer a revision from an arbitrary Joy binary and
 reports unknown when no sibling checkout exists. The controller kernel
 slice now occupies 21,020 bytes against 337,753 bytes full.
+
+## Wider port verification
+
+The POSIX image now accepts the registry's general-purpose ports, with
+an identity check before evaluation. Matrix and foreground calls share
+launcher expansion. CI builds Shen/Go from the version already locked by
+go.mod. It checks full and sliced exports against JIT, Scheme, Wasm, the
+built-in worker and a saved image. The standalone tests require 218
+participating cells across Go, Scheme and JIT with heavy checks enabled.
+They reject a JIT binary substituted for Go. The pinned Lua checkout
+exercises null version fallback, hush, script execution and the positional
+driver in the Yggdrasil image.
+
+A local five-port run on macOS arm64 added Common Lisp and Wasm to
+Go, Scheme and JIT. Of 365 cells on the matching kernel, 348 passed,
+15 represented documented differences and two skipped namespaces on
+Go and Wasm. The 84-row table also includes 11 other-kernel rows.
+The separate joint test executed all 14 exports from those five external
+hosts, the built-in worker and the saved image in both kernel modes.
