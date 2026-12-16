@@ -16,30 +16,6 @@ import (
 // Explicit integration build. A missing dependency is always a failure.
 func TestSavedImageParity(t *testing.T) {
 	root := t.TempDir()
-	need := func(key string) string {
-		x := os.Getenv(key)
-		if !filepath.IsAbs(x) {
-			t.Fatalf("%s must be an absolute path", key)
-		}
-		return x
-	}
-	run := func(dir string, bin string, args ...string) string {
-		t.Helper()
-		ctx, cancel := context.WithTimeout(context.Background(), 610*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Dir = dir
-		for i, arg := range args {
-			if arg == "--host" && i+1 < len(args) && args[i+1] == os.Getenv("BIFROST_SHEN_JULIA") {
-				cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
-			}
-		}
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%s %q: %v\n%s", bin, args, err, out)
-		}
-		return string(out)
-	}
 	read := func(path string) string {
 		t.Helper()
 		data, err := os.ReadFile(path)
@@ -49,26 +25,12 @@ func TestSavedImageParity(t *testing.T) {
 		return string(data)
 	}
 	runner := filepath.Join(root, "execute")
-	run("", "go", "build", "-o", runner, "qualification/testdata/execute.go")
-	source := read(filepath.Join(need("BIFROST_YGGDRASIL_DIR"), "tests", "fib.shen"))
+	jointRun(t, "", "go", "build", "-o", runner, "qualification/testdata/execute.go")
+	source := read(filepath.Join(jointPath(t, "BIFROST_YGGDRASIL_DIR"), "tests", "fib.shen"))
 	if err := os.WriteFile(filepath.Join(root, "fib.shen"), []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
-	cli := need("BIFROST_YGGDRASIL_BIN")
-	image := need("BIFROST_YGGDRASIL_IMAGE")
-	hosts := []string{need("BIFROST_SHEN_JIT"), need("BIFROST_SHEN_SCHEME"), need("BIFROST_SHEN_WASM"), need("BIFROST_SHEN_GO")}
-	for _, key := range strings.Fields(os.Getenv("BIFROST_EXTRA_HOSTS")) {
-		hosts = append(hosts, need(key))
-	}
-	for i, h := range hosts {
-		for _, other := range hosts[:i] {
-			a, e := os.Stat(h)
-			b, f := os.Stat(other)
-			if e != nil || f != nil || os.SameFile(a, b) {
-				t.Fatal("distinct hosts required")
-			}
-		}
-	}
+	hosts := jointHosts(t)
 	for _, mode := range []string{"slice", "full"} {
 		var reference map[string]string
 		files := map[string]string{}
@@ -78,20 +40,7 @@ func TestSavedImageParity(t *testing.T) {
 			if err := os.Mkdir(dir, 0700); err != nil {
 				t.Fatal(err)
 			}
-			bin := cli
-			args := []string{"shake", "fib.shen", dir}
-			if mode == "full" {
-				args = append(args, "--no-shake")
-			}
-			if host == "image" {
-				bin = image
-			} else {
-				args = append(args, "--host", host)
-				if host == os.Getenv("BIFROST_SHEN_LUA") {
-					args = append(args, "--eval-style", "positional")
-				}
-			}
-			run(root, bin, args...)
+			jointShake(t, root, "fib.shen", dir, mode, host)
 			for _, name := range []string{"kernel.kl", "yggdrasil.manifest", "yggdrasil.manifest.txt"} {
 				data := read(filepath.Join(dir, name))
 				if reference == nil {
@@ -112,12 +61,74 @@ func TestSavedImageParity(t *testing.T) {
 			} else if !sameScope(reference, user) {
 				t.Fatalf("%s user KLambda differs", label)
 			}
-			if got := run(root, runner, dir); got != "fib 20 = 6765\n55\n" {
+			if got := jointRun(t, root, runner, dir); got != "fib 20 = 6765\n55\n" {
 				t.Fatalf("%s execution: %q", label, got)
 			}
 			t.Logf("%s verified", label)
 		}
 	}
+}
+
+func jointPath(t *testing.T, key string) string {
+	t.Helper()
+	path := os.Getenv(key)
+	if !filepath.IsAbs(path) {
+		t.Fatalf("missing absolute path for %s", key)
+	}
+	return path
+}
+
+func jointRun(t *testing.T, dir, bin string, args ...string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 610*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Dir = dir
+	for i, arg := range args {
+		if arg == "--host" && i+1 < len(args) && args[i+1] == os.Getenv("BIFROST_SHEN_JULIA") {
+			cmd.Env = append(os.Environ(), "YGGDRASIL_LONG_HOST=1")
+		}
+	}
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s %q: %v %.1024s", bin, args, err, out)
+	}
+	return string(out)
+}
+
+func jointShake(t *testing.T, root, source, dir, mode, host string) {
+	t.Helper()
+	args := []string{"shake", source, dir}
+	if mode == "full" {
+		args = append(args, "--no-shake")
+	}
+	bin := jointPath(t, "BIFROST_YGGDRASIL_IMAGE")
+	if host != "image" {
+		bin = jointPath(t, "BIFROST_YGGDRASIL_BIN")
+		args = append(args, "--host", host)
+		if host == os.Getenv("BIFROST_SHEN_LUA") {
+			args = append(args, "--eval-style", "positional")
+		}
+	}
+	jointRun(t, root, bin, args...)
+}
+
+func jointHosts(t *testing.T) []string {
+	t.Helper()
+	hosts := []string{jointPath(t, "BIFROST_SHEN_JIT"), jointPath(t, "BIFROST_SHEN_SCHEME"), jointPath(t, "BIFROST_SHEN_WASM"), jointPath(t, "BIFROST_SHEN_GO")}
+	for _, key := range strings.Fields(os.Getenv("BIFROST_EXTRA_HOSTS")) {
+		hosts = append(hosts, jointPath(t, key))
+	}
+	for i, h := range hosts {
+		for _, other := range hosts[:i] {
+			a, e := os.Stat(h)
+			b, f := os.Stat(other)
+			if e != nil || f != nil || os.SameFile(a, b) {
+				t.Fatal("distinct hosts required")
+			}
+		}
+	}
+	return hosts
 }
 
 // The bare saved shaker and the external JIT allocate different bound
@@ -140,39 +151,51 @@ func TestControllerBootstrap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, mode := range []string{"bare", "external"} {
-		dest := filepath.Join(root, mode)
-		if err := os.Mkdir(dest, 0700); err != nil {
-			t.Fatal(err)
-		}
-		args := []string{"shake", "control.shen", dest}
-		bin := os.Getenv("BIFROST_YGGDRASIL_IMAGE")
-		if mode == "external" {
-			bin = os.Getenv("BIFROST_YGGDRASIL_BIN")
-			args = append(args, "--host", os.Getenv("BIFROST_SHEN_JIT"))
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-		cmd := exec.CommandContext(ctx, bin, args...)
-		cmd.Dir = root
-		output, err := cmd.CombinedOutput()
-		cancel()
-		if err != nil {
-			t.Fatalf("%s: %v %.512s", mode, err, output)
-		}
-		for _, name := range []string{"kernel.kl", "yggdrasil.manifest.txt", "control.kl"} {
-			if read(filepath.Join(dest, name)) != read(filepath.Join("shen/generated", name)) {
-				t.Fatalf("%s changed %s", mode, name)
+	runner := filepath.Join(root, "execute")
+	if output, err := exec.Command("go", "build", "-o", runner, "qualification/testdata/execute.go").CombinedOutput(); err != nil {
+		t.Fatalf("%v %.512s", err, output)
+	}
+	for _, mode := range []string{"slice", "full"} {
+		reference := map[string]string{}
+		for i, host := range append([]string{"image", "builtin"}, jointHosts(t)...) {
+			label := fmt.Sprintf("%s-%d-%s", mode, i, filepath.Base(host))
+			dest := t.TempDir()
+			jointShake(t, root, "control.shen", dest, mode, host)
+			if read(filepath.Join(dest, "control.kl")) != "" {
+				t.Fatalf("%s unexpected control code", label)
 			}
-		}
-		for _, src := range sources {
-			name := strings.TrimSuffix(filepath.Base(src), ".shen") + ".kl"
-			if name == "control.kl" {
-				continue
+			for _, name := range []string{"kernel.kl", "yggdrasil.manifest", "yggdrasil.manifest.txt"} {
+				data := read(filepath.Join(dest, name))
+				if data == "" {
+					t.Fatalf("%s empty %s", label, name)
+				}
+				if i == 0 {
+					reference[name] = data
+				}
+				if data != reference[name] || (mode == "slice" && name != "yggdrasil.manifest" && data != read(filepath.Join("shen/generated", name))) {
+					t.Fatalf("%s changed %s", label, name)
+				}
 			}
-			have, want := read(filepath.Join(dest, name)), read(filepath.Join("shen/generated", name))
-			if have == "" || want == "" || normalizedKL(have) != normalizedKL(want) {
-				t.Fatalf("%s changed scope or code in %s", mode, name)
+			if strings.Contains(reference["yggdrasil.manifest.txt"], "shaken=false") != (mode == "full") {
+				t.Fatal("wrong controller shake mode")
 			}
+			for _, src := range sources {
+				name := strings.TrimSuffix(filepath.Base(src), ".shen") + ".kl"
+				if name == "control.kl" {
+					continue
+				}
+				have, want := read(filepath.Join(dest, name)), read(filepath.Join("shen/generated", name))
+				if have == "" || want == "" || normalizedKL(have) != normalizedKL(want) {
+					t.Fatalf("%s changed scope or code in %s", label, name)
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			output, err := exec.CommandContext(ctx, runner, dest, "controller").CombinedOutput()
+			cancel()
+			if err != nil || string(output) != "bench\ninsufficient\nagree\nartifacts\n5\nFAIL\nPASS\n" {
+				t.Fatalf("%s replay: %v %.512s", label, err, output)
+			}
+			t.Logf("%s controller verified", label)
 		}
 	}
 }
@@ -281,5 +304,73 @@ func TestMemoryBootstrap(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Each export must itself shake a program in a fresh VM. Execute that
+// second-generation artifact independently, with no native fast overrides.
+func TestShakerBootstrap(t *testing.T) {
+	repo := jointPath(t, "BIFROST_YGGDRASIL_DIR")
+	root := t.TempDir()
+	engine := filepath.Join(root, "engine")
+	execute := filepath.Join(root, "execute")
+	jointRun(t, filepath.Join(repo, "scripts/self-artifact-run"), "go", "build", "-o", engine, ".")
+	jointRun(t, "", "go", "build", "-o", execute, "qualification/testdata/execute.go")
+	for _, name := range []string{"generated/yggdrasil.shen", "tests/fib.shen"} {
+		data, err := os.ReadFile(filepath.Join(repo, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		dst := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(dst), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dst, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.CopyFS(filepath.Join(root, "KLambda"), os.DirFS(filepath.Join(repo, "KLambda"))); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YGGDRASIL_ARTIFACT_ROOT", root)
+	downstream := map[string]string{}
+	for _, mode := range []string{"slice", "full"} {
+		meta := map[string]string{}
+		for _, host := range append([]string{"image", "builtin"}, jointHosts(t)...) {
+			dir := t.TempDir()
+			jointShake(t, root, "generated/yggdrasil.shen", dir, mode, host)
+			check := func(ref map[string]string, dir string, files ...string) {
+				t.Helper()
+				for _, name := range files {
+					data, err := os.ReadFile(filepath.Join(dir, name))
+					if err != nil || len(data) == 0 {
+						t.Fatalf("%s %s missing %s", mode, host, name)
+					}
+					if old, ok := ref[name]; ok && old != string(data) {
+						t.Fatalf("%s %s changed %s", mode, host, name)
+					}
+					ref[name] = string(data)
+				}
+			}
+			check(meta, dir, "kernel.kl", "yggdrasil.manifest", "yggdrasil.manifest.txt")
+			if strings.Contains(meta["yggdrasil.manifest.txt"], "shaken=false") != (mode == "full") {
+				t.Fatal("wrong engine shake mode")
+			}
+			code, err := os.ReadFile(filepath.Join(dir, "yggdrasil.kl"))
+			if err != nil || len(code) == 0 {
+				t.Fatal("missing shaker")
+			}
+			want, err := os.ReadFile(filepath.Join(repo, "generated/yggdrasil.kl"))
+			if err != nil || normalizedKL(string(code)) != normalizedKL(string(want)) {
+				t.Fatalf("%s %s changed shaker", mode, host)
+			}
+			jointRun(t, root, engine, dir, "seed")
+			out := filepath.Join(dir, "downstream")
+			check(downstream, out, "kernel.kl", "yggdrasil.manifest", "yggdrasil.manifest.txt", "fib.kl")
+			if got := jointRun(t, root, execute, out); got != "fib 20 = 6765\n55\n" {
+				t.Fatalf("downstream execution: %q", got)
+			}
+			t.Logf("%s %s self-export verified", mode, filepath.Base(host))
+		}
 	}
 }

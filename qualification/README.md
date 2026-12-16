@@ -36,14 +36,21 @@ The Wasm launcher's tsx must be on PATH.
 ```sh
 export BIFROST_SHEN_GO="$(mktemp -d)/shen-go"
 go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
-go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|MemoryBootstrap|ControllerBootstrap)$' .
+go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|MemoryBootstrap|ControllerBootstrap|ShakerBootstrap)$' .
 ```
 
-TestControllerBootstrap compares the saved image and external JIT exports
-of the actual Bifrost controller. For additional parity hosts set
-BIFROST_EXTRA_HOSTS to space-separated environment variable names, each
-holding an absolute launcher path. For example, BIFROST_SHEN_JULIA in
-this list enables the longer Julia export budget.
+TestControllerBootstrap exports the actual Bifrost controller in full
+and sliced modes from each host. A fresh VM initializes each emitted
+kernel, loads all eight controller modules and checks routing, three
+parity outcomes, median calculation and two verdicts. Generated user
+code must also agree with the release input under lexical renaming.
+
+TestShakerBootstrap exports the composed Yggdrasil engine on the same
+hosts in both modes. Each engine must match the release source's
+compiled KLambda under lexical renaming, then shake Fibonacci in a
+fresh VM. All second-generation artifacts must match byte for byte.
+A separate VM executes those artifacts. These probes exercise the Shen
+controllers independently of the release launchers.
 
 TestSavedImageParity requires four distinct external launchers, the embedded worker
 and a separately built Go-free Yggdrasil image. Each produces full and
@@ -60,6 +67,8 @@ execution process share the Shen/Go VM implementation.
 Set BIFROST_EXTRA_HOSTS to a space-separated list of additional environment
 variable names, such as BIFROST_SHEN_CL. Each must hold an absolute path
 to a distinct executable. Missing paths and unsuccessful exports fail the test.
+For Julia, set BIFROST_EXTRA_HOSTS=BIFROST_SHEN_JULIA and run each
+test separately to keep the per-test deadline independent.
 
 TestMemoryBootstrap compares the in-memory compiler in the pinned saved
 image with the original external bootstrap on JIT. Each build starts in
