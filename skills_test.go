@@ -163,3 +163,24 @@ func TestSkillDescriptionToleratesCRLF(t *testing.T) {
 		t.Errorf("description %q, want d", got)
 	}
 }
+
+func TestDescriptionStopsAtClosingDelimiter(t *testing.T) {
+	fsys := fstest.MapFS{"s/SKILL.md": {Data: []byte("---\nname: s\n---\ndescription: body\n")}}
+	if got := skillDescription(fsys, "s"); got != "" {
+		t.Fatalf("read description outside header: %q", got)
+	}
+}
+
+func TestSkillListingUsesByteLimit(t *testing.T) {
+	prefix := "s" + strings.Repeat(" ", 24)
+	for _, width := range []int{99, 100, 101} {
+		description := "—" + strings.Repeat("x", width-3)
+		want := description
+		if width > 100 {
+			want = description[:99] + "…"
+		}
+		if got := skillListRow("s", description); got != prefix+want {
+			t.Errorf("width %d got %q, want %q", width, got, prefix+want)
+		}
+	}
+}

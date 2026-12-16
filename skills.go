@@ -48,26 +48,30 @@ func skillNames(fsys fs.FS) []string {
 
 // skillDescription reads the description line of a SKILL.md's front matter.
 func skillDescription(fsys fs.FS, name string) string {
-	b, err := fs.ReadFile(fsys, path.Join(name, "SKILL.md"))
+	f, err := fsys.Open(path.Join(name, "SKILL.md"))
 	if err != nil {
 		return ""
 	}
-	sc := bufio.NewScanner(strings.NewReader(string(b)))
-	inFront := false
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	state := "before"
 	for sc.Scan() {
-		line := strings.TrimRight(sc.Text(), "\r")
-		if line == "---" {
-			if inFront {
-				break
-			}
-			inFront = true
-			continue
-		}
-		if inFront && strings.HasPrefix(line, "description:") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "description:"))
+		step := stringList(shenCall("bf.skill-header", kl.MakeString(state), kl.MakeString(strings.TrimRight(sc.Text(), "\r"))))
+		state = step[0]
+		if state == "done" {
+			return strings.TrimSpace(step[1])
 		}
 	}
 	return ""
+}
+
+// Shen/Go indexes Unicode scalars, while the listing and Shen/JIT use bytes.
+func skillListRow(name, description string) string {
+	octets := make([]string, len(description))
+	for i := range octets {
+		octets[i] = description[i : i+1]
+	}
+	return kl.GetString(shenCall("bf.skill-list-row", kl.MakeString(name), shenStrings(octets), kl.MakeString("…")))
 }
 
 func cmdSkills(rest []string) int {
@@ -81,7 +85,7 @@ func cmdSkills(rest []string) int {
 	switch rest[0] {
 	case "list":
 		for _, n := range skillNames(skillsRoot()) {
-			fmt.Printf("%-24s %s\n", n, truncate(skillDescription(skillsRoot(), n), 100))
+			fmt.Println(skillListRow(n, skillDescription(skillsRoot(), n)))
 		}
 		return 0
 	case "install":
@@ -107,13 +111,6 @@ targets: claude, codex, pi, opencode, all (the four harnesses), raw (Markdown on
 --project DIR installs into the project instead of your home directory.
 check typechecks every shen block in the skills on a port (see skills/README.md).
 `
-
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
 
 func cmdSkillsInstall(rest []string) int {
 	fsx := newFlagSet("bifrost skills install")

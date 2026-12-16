@@ -30,23 +30,36 @@
   [C | Cs] -> (bf.md-line Cs) where (= C (n->string 13))
   Cs -> (let Raw (bf.concat (reverse Cs)) [Raw (bf.trim Raw)]))
 
-(define bf.description
-  [] _ -> ""
-  [["---" _] | _] true -> ""
-  [["---" _] | Xs] false -> (bf.description Xs true)
-  [[(@s "description:" Text) _] | _] true -> (bf.trim Text)
-  [_ | Xs] Flag -> (bf.description Xs Flag))
+\\ The portable read-file-as-string appends a byte at a time. Read a
+\\ line at a time here and stop as soon as the description is known.
+(define bf.read-skill
+  File Read ->
+    (let Stream (open File in)
+         Result (trap-error (Read Stream)
+                    (/. E (do (close Stream) (simple-error (error-to-string E)))))
+         Closed (close Stream)
+         Result))
 
-(define bf.limit
-  _ 0 -> []
-  [X | Xs] N -> [X | (bf.limit Xs (- N 1))])
+(define bf.skill-line
+  _ -1 [] -> []
+  _ -1 Rev -> (bf.md-line Rev)
+  _ 10 Rev -> (bf.md-line Rev)
+  Stream B Rev -> (bf.skill-line Stream (read-byte Stream) [(n->string B) | Rev]))
+
+(define bf.skill-lines
+  Stream Acc -> (let Line (bf.skill-line Stream (read-byte Stream) [])
+                     (if (= [] Line) (reverse Acc) (bf.skill-lines Stream [Line | Acc]))))
+
+(define bf.description
+  Stream State ->
+    (let Line (bf.skill-line Stream (read-byte Stream) [])
+         Step (if (= Line []) ["done" ""] (bf.skill-header State (hd Line)))
+         (if (= (hd Step) "done") (bf.trim (hd (tl Step))) (bf.description Stream (hd Step)))))
 
 (define bf.describe
-  Name -> (let Text (read-file-as-string (fs.join (fs.join "skills" Name) "SKILL.md"))
-               Desc (bf.description (bf.md-lines Text) false)
-               Bytes (explode Desc)
-               Label (if (> (length Bytes) 100) (cn (bf.concat (bf.limit Bytes 99)) "…") Desc)
-               (output "~A~A~%" (bf.field Name 24) Label)))
+  Name -> (let File (fs.join (fs.join "skills" Name) "SKILL.md")
+               Desc (bf.read-skill File (/. S (bf.description S "before")))
+               (output "~A~%" (bf.skill-list-row Name (explode Desc) "…"))))
 
 (define bf.tree
   Root Rel -> (mapcan (bf.child Root Rel) (bf.unwrap (fs.entries (bf.resolve Root Rel Root) []))))
@@ -67,7 +80,7 @@
   [] W I D V A -> (bf.check-skills W I D V (bf.selected D A)))
 
 (define bf.markdown
-  Root File -> (bf.file-blocks File (bf.blocks (bf.md-lines (read-file-as-string (fs.join Root File)))))
+  Root File -> (bf.file-blocks File (bf.blocks (bf.read-skill (fs.join Root File) (/. S (bf.skill-lines S [])))))
      where (= ".md" (fs.extension File))
   _ _ -> [])
 

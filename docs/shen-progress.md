@@ -386,3 +386,9 @@ The controller now orders environment and registry candidates, selects the LuaRo
 Both launchers use Shen to read skill markers and render each result. The earlier substring test could accept an echoed command. Records now occupy a whole trimmed line. Shen/JIT can both print a marker and return its value, so identical records are permitted. Conflicting records and successful text followed by a failing process are rejected. The ordinary fixtures are compared with the old checker in `skills_oracle_test.go`. Malformed concatenated markers intentionally differ from its substring semantics. The process adapters still supply timeouts and stream limits.
 
 Use the pinned bootstrap for byte comparisons of generated inputs. Different hosts allocate different variable names. The joint tests compare those exports with lexical scope preserved and replay them downstream.
+
+## Streaming Markdown
+
+On macOS arm64 the Go-free skills listing reached 221,296 KiB peak RSS when each file was accumulated one byte at a time, exploded, and split into lines. The image now reads only through the description for listing. The checker reads the whole document line by line. The same header state machine and byte-based display limit run in both applications. The original listing and 27-block output are the fixtures for JIT and Scheme. A direct timing check after the change reported roughly 6.7 MiB peak RSS for listing.
+
+The joint comparison caught a non-ASCII source literal in the listing code. Wasm exported the UTF-8 ellipsis as separately encoded bytes. The two launchers now supply that glyph to the shared controller. The lexical comparison remains strict about literal values.

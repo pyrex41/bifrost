@@ -153,6 +153,9 @@ fn=bf.closes 3
 fn=bf.block-mode 1
 fn=bf.inside 9
 fn=bf.programs 2
+fn=bf.skill-header 2
+fn=bf.skill-label 3
+fn=bf.skill-list-row 3
 primitive=write-byte
 primitive=type
 primitive=trap-error
@@ -175,12 +178,10 @@ primitive=number?
 primitive=/
 primitive=*
 primitive=<=
-primitive=-
 primitive=string?
 primitive=<
 primitive=or
 primitive=>
-primitive=cn
 primitive=str
 primitive=string->n
 primitive=pos
@@ -188,17 +189,19 @@ primitive=tlstr
 primitive=>=
 primitive=+
 primitive=n->string
-primitive=defun
-primitive=cond
-primitive=and
-primitive=cons?
 primitive=let
 primitive=if
-primitive==
 primitive=cons
+primitive=cond
+primitive=and
+primitive==
+primitive=cons?
 primitive=hd
 primitive=tl
+primitive=-
 primitive=simple-error
+primitive=defun
+primitive=cn
 primitive-optional=write-string
 primitive-optional=read-unit-string
 global=*stinput*
