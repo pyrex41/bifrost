@@ -3,7 +3,7 @@ set -eu
 out=${1:?usage: build-posix-bundle.sh OUTPUT-DIRECTORY}
 case "$out" in /*) ;; *) out="$PWD/$out" ;; esac
 mkdir -p "$out"
-root=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 : "${BIFROST_SHEN_JIT:?set BIFROST_SHEN_JIT to the pinned Shen/JIT executable}"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT HUP INT TERM
@@ -19,7 +19,7 @@ if ! git -C "$repo" cat-file -e "$pin^{commit}" 2>/dev/null; then
     git -C "$repo" fetch -q --depth 1 https://github.com/pyrex41/yggdrasil.git "$pin"
 fi
 mkdir "$stage/packer"
-git -C "$repo" archive "$pin" pack scripts/pack-image.sh tests/fib.shen >"$stage/packer.tar"
+git -C "$repo" archive "$pin" pack compose/tool.lock scripts/pack-image.sh tests/fib.shen >"$stage/packer.tar"
 tar -xf "$stage/packer.tar" -C "$stage/packer"
 "$root/image/build.sh" "$stage/$name" --closed --pack "$stage/packer"
 archive="$out/$name.tar.gz"
