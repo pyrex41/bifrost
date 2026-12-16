@@ -7,7 +7,13 @@ permissions:
   contents: read
 jobs:
   package:
-    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x86_64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -17,22 +23,13 @@ jobs:
           set -euo pipefail
           tools=$(cygpath -u "$RUNNER_TEMP")/windows-tools
           mkdir "$tools"
-          field() { awk -F '"' -v key="$1" '$1 == key " = " { print $2 }' compose/tool.lock; }
-          fetch() {
-            local file="$1-$2-windows-x86_64.zip"
-            curl -fsSL --retry 2 --max-time 90 "https://github.com/tizoc/$1/releases/download/v$2/$file" -o "$tools/$file"
-            (cd "$tools" && echo "$3  $file" | sha256sum -c - && python -m zipfile -e "$file" .)
-          }
-          fetch shen-jit "$(field jit_version)" "$(field jit_windows_x86_64_sha256)"
-          fetch shen-compose "$(field version)" "$(field windows_x86_64_sha256)"
-          jit="$tools/shen-jit-$(field jit_version)-windows-x86_64/shen-jit.exe"
-          export COMPOSE="$tools/shen-compose-$(field version)-windows-x86_64/shen-compose.exe"
-          export CC=gcc
-          gcc -dumpmachine | grep x86_64-w64-mingw32
           git init -q "$tools/shaker"
           git -C "$tools/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
           mkdir "$tools/packer"
           git -C "$tools/shaker" archive FETCH_HEAD pack scripts/pack-image.sh tests/fib.shen | tar -xf - -C "$tools/packer"
+          arch=${{ matrix.arch }}
+          helpers="$tools/packer/pack/windows"
+          source "$helpers/tools.sh"
           for run in first repeat; do
             BIFROST_SHEN_JIT="$jit" sh image/build.sh "$tools/$run" --closed --pack "$tools/packer"
             for adapter in fs process; do
@@ -42,20 +39,11 @@ jobs:
           cd "$tools"
           diff -r first repeat
           mkdir release
-          python - <<'PYTHON'
-          from pathlib import Path
-          from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-          root = Path('first')
-          with ZipFile('release/bifrost-shen-windows-x86_64.zip', 'w') as archive:
-              for path in sorted(root.rglob('*')):
-                  if path.is_file():
-                      entry = ZipInfo(path.relative_to(root).as_posix())
-                      archive.writestr(entry, path.read_bytes(), compress_type=ZIP_DEFLATED)
-          PYTHON
-          (cd release && sha256sum *.zip >windows-checksums.txt)
+          python "$helpers/zip.py" bifrost "$arch" "$jit"
+          (cd release && sha256sum -b *.zip >windows-checksums.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: bifrost-shen-windows-x86_64
+          name: bifrost-shen-windows-${{ matrix.arch }}
           path: ${{ runner.temp }}/windows-tools/release/
           if-no-files-found: error
 
@@ -64,21 +52,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-2022, windows-11-arm]
+        include:
+          - {runner: windows-2022, arch: x86_64}
+          - {runner: windows-11-arm, arch: x86_64}
+          - {runner: windows-11-arm, arch: arm64}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: bifrost-shen-windows-x86_64
+          name: bifrost-shen-windows-${{ matrix.arch }}
           path: ${{ runner.temp }}/release
       - name: Verify the package and independent test host
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location "$env:RUNNER_TEMP/release"
-          $zip = 'bifrost-shen-windows-x86_64.zip'
+          $zip = 'bifrost-shen-windows-${{ matrix.arch }}.zip'
           if ((Get-FileHash $zip).Hash -ne (Get-Content windows-checksums.txt).Split(' ')[0]) { throw 'archive checksum' }
           Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/application with spaces"
           $lock = Get-Content "$env:GITHUB_WORKSPACE/compose/tool.lock"
@@ -191,3 +182,15 @@ jobs:
           & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
           if ($LASTEXITCODE -eq 0) { throw 'wrong kernel accepted' }
           exit 0
+
+  stage:
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bifrost-shen-windows-*
+          path: ${{ runner.temp }}/qualified
+      - run: sh scripts/stage-windows.sh "$RUNNER_TEMP/qualified"

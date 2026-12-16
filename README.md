@@ -127,19 +127,23 @@ For releases containing these assets, download all four `bifrost-posix-*.tar.gz`
 files and `posix-checksums.txt` to the same directory. Run
 `shasum -a 256 -c posix-checksums.txt`, extract the archive for your
 platform and run `./bifrost-single`. You can copy this Go-free executable
-alone and rename it to `bifrost`. It needs an executable temporary directory.
+alone and rename it to `bifrost`. The release build needs writable temporary storage.
 For the original directory launcher, keep the files together and run
 `./bifrost`. See [POSIX packaging](docs/posix-bundles.md).
 The standard archives use the separate `checksums.txt` file.
 
 ### Windows Shen package
 
-Verify `bifrost-shen-windows-x86_64.zip` against `windows-checksums.txt`.
+Choose `bifrost-shen-windows-x86_64.zip` or `bifrost-shen-windows-arm64.zip`
+and verify it against `windows-checksums.txt`.
 Copy `bifrost-single.exe` alone and run `.\bifrost-single.exe --list`.
 You can rename it to `bifrost.exe`. The executable includes the Shen/JIT
 runtime and requires no Go, PowerShell script or separate DLL installation.
-The x64 executable runs under emulation on Windows 11 Arm. Use the
-standard build for native Windows arm64.
+On Windows 11 Arm the arm64 package runs natively. The x64 package
+also runs under emulation. For the Arm build, CI compiles Shen/JIT 0.16
+from the verified source archive using [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215)
+and uses the x64 composer at build time. The package check verifies the
+PE machine type for the runtime, both executables and both DLLs.
 
 The standalone launcher requires a writable temporary directory that
 allows executable images and DLLs. It writes a worker, adapters and
@@ -149,5 +153,5 @@ command arguments. Keep the licenses when redistributing. For the directory
 version extract the entire ZIP and run `.\bifrost.ps1 --list`.
 
 The Windows qualification job compares two clean builds and tests the
-extracted ZIP from a separate Unicode working directory on both runners.
+extracted ZIP from a separate Unicode working directory on each supported runner.
 Tagged releases require this job alongside the standard and POSIX checks.
