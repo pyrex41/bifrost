@@ -117,8 +117,11 @@ jobs:
           git init -q "$src"
           git -C "$src" fetch --depth 1 https://github.com/pyrex41/shen-scheme.git "$(jq -r '.["shen-scheme"].install.ref' adapters.json)"
           git -C "$src" checkout --detach FETCH_HEAD
-          make -C "$src" chez_kernel
           make -C "$src" fetch-kernel
+          make -C "$src" fetch-prebuilt
+          make -C "$src" precompile-with-prebuilt
+          test -s "$src/shen-scheme.scm"
+          make -C "$src" chez_kernel
           make -C "$src" -j2 all
           echo "BIFROST_SHEN_SCHEME=$src/_build/bin/shen-scheme" >>"$GITHUB_ENV"
       - name: Check all two-port verdicts, missing coverage and composed mutation
