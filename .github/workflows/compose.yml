@@ -78,14 +78,14 @@ jobs:
           export BIFROST_SHEN_JIT=$(command -v shen-jit)
           export BIFROST_SHEN_SCHEME="$PWD/scheme/bin/shen-scheme"
           export BIFROST_SHEN_WASM="$PWD/wasm/scripts/shen-wasm-cli.mjs"
-          export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil" BIFROST_YGGDRASIL_DIR="$PWD/shaker" BIFROST_PARITY_USER_KL=1
+          export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil" BIFROST_YGGDRASIL_DIR="$PWD/shaker"
           export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
           export PATH="$PWD/wasm/node_modules/.bin:$PATH"
           cd "$GITHUB_WORKSPACE"
           export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
           go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
           go test -tags joint -count=1 -v -timeout 12m -run '^Test(SavedImageParity|MemoryBootstrap|ControllerBootstrap|ShakerBootstrap)$' .
-          "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-scheme,shen-wasm --heavy --only yggdrasil-shake-parity > parity.txt
+          "$RUNNER_TEMP/bifrost" --qualify --impls shen-jit,shen-scheme,shen-wasm --heavy --only yggdrasil-shake-parity > parity.txt
           grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
           "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-wasm --only recursion-fib-file,string-concat,source-form-before-macros > transport.txt
           test "$(grep -Ec '^(recursion-fib-file|string-concat|source-form-before-macros) +PASS +PASS +PASS$' transport.txt)" = 3

@@ -50,11 +50,12 @@ printf '%s\n' scheme scheme jit jit >"$work/expected"
 set -- "$work/controller/bifrost" --heavy --only yggdrasil-shake-parity
 # Independently built launchers must reject changes confined to either file.
 go build -o "$work/default" .
+sh image/verify-qualification.sh "$work/default" "$work/controller/bifrost"
 for cli in "$work/default" "$work/controller/bifrost"; do
   for mutation in clean report yes; do
     : >"$LOG"
     status=0
-    INJECT="$mutation" BIFROST_PARITY_USER_KL=1 "$cli" --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity >"$work/check" 2>&1 || status=$?
+    INJECT="$mutation" "$cli" --qualify --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity >"$work/check" 2>&1 || status=$?
     if [ "$mutation" = clean ]; then
       test "$status" = 0
       grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' "$work/check"
@@ -117,3 +118,13 @@ if [ -n "${BIFROST_SHEN_LUA:-}" ]; then
   printf '%s\n' lua lua jit jit >"$work/lua-expected"
   diff -u "$work/lua-expected" "$LOG"
 fi
+
+# Prove the installed pair can compare exports outside either checkout.
+(
+  cd "$work"
+  unset COMPOSE YGGDRASIL_HOST BIFROST_YGGDRASIL_BIN YGGDRASIL_BIN
+  export BIFROST_YGGDRASIL_DIR="$work/shaker"
+  ./controller/bifrost --qualify --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity >installed
+  grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' installed
+  test ! -e shaker/tests/fib.kl
+)

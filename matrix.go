@@ -279,7 +279,7 @@ func bucketDetail(norms map[string]string) string {
 		buckets[v] = append(buckets[v], n)
 	}
 	var parts []string
-	for _, v := range sortedKeys2(buckets) {
+	for _, v := range sortedKeys(buckets) {
 		ns := buckets[v]
 		sort.Strings(ns)
 		parts = append(parts, fmt.Sprintf("%q <- %s", v, strings.Join(ns, ",")))
@@ -287,16 +287,7 @@ func bucketDetail(norms map[string]string) string {
 	return strings.Join(parts, "; ")
 }
 
-func sortedKeys(m map[string]*implResult) []string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return ks
-}
-
-func sortedKeys2(m map[string][]string) []string {
+func sortedKeys[V any](m map[string]V) []string {
 	var ks []string
 	for k := range m {
 		ks = append(ks, k)
@@ -314,7 +305,7 @@ func runHushDivergence(c aCase, available map[string]Impl) caseResult {
 	}
 	defer os.RemoveAll(tmpdir)
 	buckets := map[string][]string{}
-	for i, name := range sortedImpls(available) {
+	for i, name := range sortedKeys(available) {
 		im := available[name]
 		outfile := filepath.Join(tmpdir, fmt.Sprintf("%d.out", i))
 		prog := filepath.Join(tmpdir, fmt.Sprintf("%d_write.shen", i))
@@ -355,7 +346,7 @@ func buildHushArgv(name string, im Impl, prog string) []string {
 
 func bucketJoin(buckets map[string][]string) string {
 	var parts []string
-	for _, b := range sortedKeys2(buckets) {
+	for _, b := range sortedKeys(buckets) {
 		ns := buckets[b]
 		sort.Strings(ns)
 		parts = append(parts, fmt.Sprintf("%s <- %s", b, strings.Join(ns, ",")))

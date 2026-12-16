@@ -491,7 +491,7 @@ func TestYggdrasilParityHonoursKernels(t *testing.T) {
 	t.Setenv("BIFROST_PARITY_USER_KL", "")
 	cfg := Adapter{Kernel: "43.1"}
 	c := aCase{Name: "t", Expect: "yggdrasil-parity", Kernels: []string{"43.2"}}
-	res := runYggdrasilParity(c, map[string]Impl{"old-port": {Cfg: cfg}})
+	res := runYggdrasilParity(c, map[string]Impl{"old-port": {Cfg: cfg}}, false)
 	if res.Verdict != "PASS" || !strings.Contains(res.Detail, "no matching kernels") {
 		t.Fatalf("a 43.1 host was not filtered out: %+v", res)
 	}

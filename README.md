@@ -17,6 +17,23 @@ Maintained adapters default to ShenOSKernel 43.7 and keep 43.4:
 [kernels](docs/kernels.md), [Shen/JIT](docs/shen-jit.md) and
 [matrix gaps](docs/matrix.md#known-port-gaps).
 
+## Require a complete comparison
+
+Use `--qualify` when every selected host must participate in every selected
+case. For example, with JIT and Scheme installed on the same kernel, run
+
+```sh
+bifrost --qualify --impls shen-jit,shen-scheme --only int-mul
+bifrost --qualify --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity
+```
+
+Select cases for the kernel under test. A skipped or missing cell, an
+unavailable requested launcher, repeated selection, missing case or fewer
+than two distinct ports fails qualification. Documented divergences stay
+visible. For the heavy comparison the launcher repeats each export and
+checks both manifests and user KLambda. The regular matrix remains useful
+for exploratory runs with partial coverage.
+
 ## Install
 
 ```bash

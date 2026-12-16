@@ -200,3 +200,37 @@
          (if (= Name "shen-julia")
              [Args 600000 [["YGGDRASIL_LONG_HOST" "1"]]]
              [Args 300000 []])))
+
+\\ Qualification is opt-in. Every selected port must contribute to every row.
+(define bf.complete-selection
+  [] -> true
+  [X | Rest] -> (and (not (= X "")) (and (not (element? X Rest)) (bf.complete-selection Rest))))
+
+(define bf.has-selection
+  Requested Selected ->
+    (and (bf.complete-selection Requested)
+         (and (= (length Requested) (length Selected))
+              (bf.covered Requested Selected))))
+
+(define bf.covered
+  [] _ -> true
+  [X | Rest] Selected -> (and (element? X Selected) (bf.covered Rest Selected)))
+
+(define bf.coverage
+  Ports Wanted Requested Selected ->
+    (cond ((or (< (length Ports) 2) (not (bf.complete-selection Ports))) "qualification requires distinct available ports")
+          ((and (not (= Wanted [])) (not (bf.has-selection Wanted Ports))) "qualification requires every requested port")
+          ((or (= Selected []) (not (bf.complete-selection Selected))) "qualification requires distinct active cases")
+          ((and (not (= Requested [])) (not (bf.has-selection Requested Selected))) "qualification requires every requested case")
+          (true "")))
+
+(define bf.coverage-verdict
+  "FAIL" _ Detail -> ["FAIL" Detail]
+  V Cells Detail -> [V Detail] where (and (> (length Cells) 1) (bf.all-participate Cells))
+  _ _ _ -> ["FAIL" "qualification requires every selected port to participate"])
+
+(define bf.all-participate
+  [] -> true
+  ["PASS" | Rest] -> (bf.all-participate Rest)
+  ["DIVERGE" | Rest] -> (bf.all-participate Rest)
+  _ -> false)

@@ -79,7 +79,7 @@ func TestScopePreservesFreeNamesAndShadowing(t *testing.T) {
 }
 func TestStrictMissingHosts(t *testing.T) {
 	t.Setenv("BIFROST_PARITY_USER_KL", "1")
-	if runYggdrasilParity(aCase{}, nil).Verdict != "FAIL" {
+	if runYggdrasilParity(aCase{}, nil, false).Verdict != "FAIL" {
 		t.Fatal("empty comparison passed")
 	}
 }
@@ -140,7 +140,7 @@ func TestParityRequiresIndependentLaunchers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := runYggdrasilParity(aCase{}, map[string]Impl{"a": {Bin: path}, "b": {Bin: path}})
+	result := runYggdrasilParity(aCase{}, map[string]Impl{"a": {Bin: path}, "b": {Bin: path}}, false)
 	if result.Verdict != "FAIL" || result.Detail != "duplicate parity host b" {
 		t.Fatal(result)
 	}

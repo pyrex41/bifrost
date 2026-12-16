@@ -172,3 +172,19 @@ sum-mid.sjk. This workload needs the external Go toolchain to measure
 Shen/Go. The image itself runs without Go. Add --json for machine-readable
 samples or --output PATH to save a copy of stdout. JSON whitespace differs
 between the two CLIs. Each child has a 180 second limit in the POSIX image.
+
+## Offline parity from two extracted bundles
+
+Use the POSIX Yggdrasil bundle containing tests/fib.shen. From any directory
+set BIFROST_SHEN_JIT and BIFROST_SHEN_SCHEME to the external launchers
+under comparison, then run
+
+```sh
+export BIFROST_YGGDRASIL_DIR=/absolute/path/to/extracted/yggdrasil-bundle
+/absolute/path/to/bifrost-bundle/bifrost --qualify --heavy \
+  --impls shen-jit,shen-scheme --only yggdrasil-shake-parity
+```
+
+Unset BIFROST_YGGDRASIL_BIN and YGGDRASIL_BIN if they point elsewhere.
+The directory supplies both the launcher and the fixture. This command
+requires neither repository, Go nor shen-compose.

@@ -181,9 +181,9 @@ func yggdrasilRepoDir() string {
 
 // Compare compatible stage-one hosts. Strict mode repeats every build,
 // compares both manifests and checks user code modulo lexical renaming.
-func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
+func runYggdrasilParity(c aCase, available map[string]Impl, qualify bool) caseResult {
 	// A host on another kernel is refused by the shaker, by design.
-	strictUsers := os.Getenv("BIFROST_PARITY_USER_KL") == "1"
+	strictUsers := qualify || os.Getenv("BIFROST_PARITY_USER_KL") == "1"
 	available = availableForCase(c, available)
 	if strictUsers && len(available) < 2 {
 		return caseResult{Verdict: "FAIL", Detail: "strict parity requires two compatible hosts"}
@@ -195,18 +195,8 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	for n := range available {
 		results[n] = &implResult{Status: "SKIP"}
 	}
-	var seen []os.FileInfo
-	for _, name := range sortedImpls(available) {
-		info, err := os.Stat(available[name].Bin)
-		if err != nil {
-			return caseResult{Verdict: "FAIL", Detail: "unavailable parity host " + name}
-		}
-		for _, previous := range seen {
-			if os.SameFile(previous, info) {
-				return caseResult{Verdict: "FAIL", Detail: "duplicate parity host " + name}
-			}
-		}
-		seen = append(seen, info)
+	if problem := checkHosts(available); problem != "" {
+		return caseResult{Verdict: "FAIL", Detail: problem}
 	}
 	ygg := resolveYggdrasil()
 	repo := yggdrasilRepoDir()
@@ -229,7 +219,7 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	defer os.RemoveAll(tmp)
 	var builds []kl.Obj
 	var kernelID, manifestID string
-	for _, name := range sortedImpls(available) {
+	for _, name := range sortedKeys(available) {
 		// shen-julia hosts the shake correctly but, with no sysimage, loading
 		// yggdrasil + walking the callgraph in the interpreter takes minutes —
 		// impractical for this gate. Skip it as a parity HOST (it remains a
@@ -309,6 +299,23 @@ func runYggdrasilParity(c aCase, available map[string]Impl) caseResult {
 	return res
 }
 
+func checkHosts(available map[string]Impl) string {
+	var seen []os.FileInfo
+	for _, name := range sortedKeys(available) {
+		info, err := os.Stat(available[name].Bin)
+		if err != nil {
+			return "unavailable parity host " + name
+		}
+		for _, previous := range seen {
+			if os.SameFile(previous, info) {
+				return "duplicate parity host " + name
+			}
+		}
+		seen = append(seen, info)
+	}
+	return ""
+}
+
 func paritySource(raw string) string {
 	if raw == "" {
 		return "tests/fib.shen"
@@ -343,7 +350,7 @@ func parityFiles(dir string, strict bool) (map[string]string, error) {
 
 func parityRecord(files map[string]string) kl.Obj {
 	var users []kl.Obj
-	for _, name := range sortedKeys2map(files) {
+	for _, name := range sortedKeys(files) {
 		if name != "kernel.kl" && name != "yggdrasil.manifest" && name != "yggdrasil.manifest.txt" {
 			users = append(users, shenStrings([]string{name, normalizedKL(files[name])}))
 		}
@@ -414,20 +421,4 @@ func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 func fileNonEmpty(p string) bool {
 	fi, err := os.Stat(p)
 	return err == nil && fi.Size() > 0
-}
-func sortedImpls(m map[string]Impl) []string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return ks
-}
-func sortedKeys2map[V any](m map[string]V) []string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	return ks
 }

@@ -268,3 +268,21 @@ The shared Shen export plan supplies host arguments, deadlines and
 environment overrides to both launchers. The shake_files field must
 encode a single entry point. Invalid JSON or multiple entry points
 fail the comparison. A single entry point may load additional sources.
+
+## Cross-port controller replay
+
+The controller at 965cbf6 was exported from the composed Yggdrasil
+compiler in both modes on all 13 general-purpose hosts listed above.
+The 12-host run also included the saved image and its built-in worker,
+producing 28 verified exports. A separate run included Julia and the
+four standard hosts, with 14 exports including the two local workers.
+These runs overlap. All eight controller modules agreed with the release
+inputs under lexical renaming. Independent VM probes checked command
+routing, parity decisions, medians and verdicts. The C floating-point
+disagreement in the application matrix remains open.
+
+The later --qualify option enforces selected host and case coverage.
+It is tested independently against missing, repeated and unavailable
+selections, a single port, duplicate executables, a mismatched kernel
+and the composed user-code and text-manifest faults. The pre-option
+13-port run does not establish coverage for subsequent source revisions.

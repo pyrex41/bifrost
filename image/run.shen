@@ -158,7 +158,7 @@
 
 (define bf.image-args
   [Work Caller Self | Args] ->
-    (do (set *bf-shake* false) (set *bf-self* Self) (bf.configure Work Caller)
+    (do (set *bf-qualify* false) (set *bf-shake* false) (set *bf-self* Self) (bf.configure Work Caller)
     (bf.dispatch (bf.route Args) Args Work)))
 
 (define bf.options
@@ -170,6 +170,7 @@
   [(@s "--impls=" Names) | Xs] W P O F H -> (bf.options ["--impls" Names | Xs] W P O F H)
   ["--list" | Xs] W P O _ H -> (bf.options Xs W P O listing H)
   ["--verdicts" | Xs] W P O _ H -> (bf.options Xs W P O verdicts H)
+  ["--qualify" | Xs] W P O F H -> (do (set *bf-qualify* true) (bf.options Xs W P O F H))
   ["--shake" | Xs] W P O F H -> (do (set *bf-shake* true) (bf.options Xs W P O F H))
   ["--heavy" | Xs] W P O F _ -> (bf.options Xs W P O F true)
   ["--only" Names | Xs] W P _ F H -> (bf.options Xs W P (bf.csv Names "") F H)
@@ -214,6 +215,11 @@
   matrix _ _ [Failures Lines] ->
     (do (bf.print-lines Lines) (if (= Failures 0) done (simple-error "matrix failed"))))
 
+(define bf.qualify-record
+  [[Name N V Cells Detail] Norms] ->
+    (let Result (bf.coverage-verdict V Cells Detail)
+         [[Name N (hd Result) Cells (hd (tl Result))] Norms]))
+
 (define bf.dispatch-report
   listing _ Ports Cases ->
     (do (if (= "" (value *bf-name*)) done (output "Suite: ~A  (root ~A)~%~%" (value *bf-name*) (value *bf-root*)))
@@ -222,7 +228,8 @@
    (let Probes (map (fn bf.probe) Ports)
         Active (bf.filter (fn bf.compatible) Cases)
         Valid (if (= Active []) (simple-error "no eligible cases") true)
-        Records (map (bf.row W Ports) (if (= F verdicts) Active Cases))
+        Raw (map (bf.row W Ports) (if (and (= F verdicts) (not (value *bf-qualify*))) Active Cases))
+        Records (if (value *bf-qualify*) (map (fn bf.qualify-record) Raw) Raw)
         Json (if (= F json) (bf.json-report Ports Records) [])
         Rows (map (/. Record (hd Record)) Records)
         Table (bf.table (map (fn bf.port-input) Ports) Rows [])
@@ -234,7 +241,11 @@
                      (or (= Only []) (element? (bf.get C "name" "") Only)))) (value *bf-cases*))
         Valid (if (or (= Only []) (= (length Only) (length Cases))) true
                   (simple-error "unknown, repeated or unavailable case"))
-        (bf.dispatch-report F W (bf.ports Ports) Cases)))
+        Problem (if (value *bf-qualify*)
+                    (if (= F listing) "cannot qualify a listing"
+                      (bf.coverage Ports Ports Only (map (/. C (bf.get C "name" "")) Cases))) "")
+        (if (= Problem "") (bf.dispatch-report F W (bf.ports Ports) Cases)
+                           (simple-error Problem))))
 
 (define bf.json-cells
   _ _ [] -> []
