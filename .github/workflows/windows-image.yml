@@ -124,6 +124,8 @@ jobs:
           package main
           import ("fmt"; "os")
           func main() {
+            f, err := os.OpenFile("fixture.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+            if err == nil { fmt.Fprintln(f, os.Args[2]); f.Close() }
             switch os.Args[2] {
             case "(port)": fmt.Println(os.Getenv("FIXTURE_PORT"))
             case "(version)": fmt.Println(os.Getenv("FIXTURE_VERSION"))
@@ -138,7 +140,11 @@ jobs:
           $env:FIXTURE_PORT = 'shen-lua'
           $env:FIXTURE_VERSION = '43.7'
           & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' >answer
-          if ($LASTEXITCODE -ne 0 -or (Get-Content answer -Raw).Trim() -ne '42') { throw 'failed native lookup' }
+          if ($LASTEXITCODE -ne 0 -or (Get-Content answer -Raw).Trim() -ne '42') {
+            if (Test-Path fixture.log) { Get-Content fixture.log }
+            & "$root/bifrost.ps1" impls
+            throw 'failed native lookup'
+          }
           $env:FIXTURE_PORT = 'shen-go'
           & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
           if ($LASTEXITCODE -eq 0) { throw 'wrong port accepted' }

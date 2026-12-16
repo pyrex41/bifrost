@@ -1,5 +1,11 @@
 (target "suite.shen")
 
+\\ Read the wide environment through the entry script before changing roots.
+(replace-expressions bf.configure
+  (match (set *bf-caller* Caller))
+  (with (do (set *bf-windows-path* (read-file-as-string (fs.join Work "path.txt")))
+            (set *bf-caller* Caller))))
+
 \\ Only inspect absolute Windows PATH entries. Ignore relative and empty
 \\ entries so a caller's directory cannot supply an implicit launcher.
 (insert-before bf.drive-rooted bf.lua-path)
@@ -26,4 +32,4 @@
 (override bf.lua-path)
 (define bf.lua-path
   Config Command ->
-    (bf.lua-candidate Config (bf.windows-search (bf.environment "PATH" "") "" (cn Command ".exe"))))
+    (bf.lua-candidate Config (bf.windows-search (value *bf-windows-path*) "" (cn Command ".exe"))))
