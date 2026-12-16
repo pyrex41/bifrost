@@ -10,7 +10,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R "$repo/KLambda" "$work/"
 cp "$repo/generated/yggdrasil.shen" "$repo/tests/fib.shen" shen/*.shen "$work/"
-cp qualification/testdata/probes.kl "$work/"
+cp qualification/testdata/probes.kl qualification/testdata/controller.modules "$work/"
 cd "$work"
 printf K >accepted
 printf 'fib 20 = 6765\n' >expected
@@ -29,7 +29,12 @@ for mode in slice full; do
       exit 1
     fi
   done
-  (cd "$mode/control" && cat cli.kl install.kl report.kl normalize.kl judge.kl scope.kl matrix.kl markdown.kl) >controller.kl
+  sed -n 's/^user=//p' "$mode/control/yggdrasil.manifest.txt" >emitted
+  cmp controller.modules emitted
+  while IFS= read -r file; do
+    cat "$mode/control/$file"
+    printf '\n'
+  done <controller.modules >controller.kl
   printf '\n' >>controller.kl
   cat probes.kl >>controller.kl
   "$swift" --shaken "$mode/control/kernel.kl" controller.kl >actual

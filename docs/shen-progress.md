@@ -456,3 +456,18 @@ Run `shen/verify.sh` for the full and sliced controllers and `image/verify.sh`
 for open and closed builds. The controller kernel occupies 21,031 bytes.
 The installer fixtures use a local Git repository and recording executables.
 They exercise recipe semantics without installing third-party software.
+
+### Startup and independent module replay
+
+The default build initially loads only the primitive definitions in
+`shen/startup.shen`. Routing, skill headers and listing work before the
+remaining modules are loaded. The first general controller call loads the
+rest exactly once while holding the VM lock. Reference builds initialize
+the selected kernel unconditionally. `TestRouterColdStart` uses a new
+process so an earlier test cannot supply a missing definition.
+
+The previous independent Go and Swift replays omitted `options.kl`.
+Their routing probes still worked because they never parsed a flag. Both
+now check the ordered user files against `qualification/testdata/controller.modules`
+and run the actual option parser. A hexadecimal samples argument must
+decode to decimal 17. The empty control module is included in the inventory.

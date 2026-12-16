@@ -1,9 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
-	"strings"
 	"sync"
 
 	"github.com/pyrex41/shen-go/kl"
@@ -16,30 +16,48 @@ import (
 // workers finish simultaneously.
 var controller struct {
 	sync.Mutex
-	vm    kl.ControlFlow
-	ready bool
+	vm             kl.ControlFlow
+	started, ready bool
 }
 
+const startupFile = "shen/generated/startup.kl"
+
+func loadControllerFile(file string) {
+	data, err := controllerImage.ReadFile(file)
+	if err != nil {
+		panic(err)
+	}
+	forms, err := kl.ReadForms(bytes.NewReader(data))
+	if err != nil {
+		panic(err)
+	}
+	for _, form := range forms {
+		checked(kl.Eval(&controller.vm, form))
+	}
+}
+
+func startupCall(name string, args ...kl.Obj) kl.Obj {
+	return callController(false, name, args...)
+}
 func shenCall(name string, args ...kl.Obj) kl.Obj {
+	return callController(true, name, args...)
+}
+func callController(full bool, name string, args ...kl.Obj) kl.Obj {
 	controller.Lock()
 	defer controller.Unlock()
 	vm := &controller.vm
-	if !controller.ready {
+	if !controller.started {
+		loadControllerFile(startupFile)
+		controller.started = true
+	}
+	if !controller.ready && (full || referenceKernel) {
 		files, err := fs.Glob(controllerImage, "shen/generated/*.kl")
 		if err != nil {
 			panic(err)
 		}
 		for _, file := range files {
-			data, err := controllerImage.ReadFile(file)
-			if err != nil {
-				panic(err)
-			}
-			forms, err := kl.ReadForms(strings.NewReader(string(data)))
-			if err != nil {
-				panic(err)
-			}
-			for _, form := range forms {
-				checked(kl.Eval(vm, form))
+			if file != startupFile {
+				loadControllerFile(file)
 			}
 		}
 		if referenceKernel {
@@ -68,7 +86,7 @@ func shenStrings(xs []string) kl.Obj {
 }
 
 func route(args []string) string {
-	return kl.GetSymbol(shenCall("bf.route", shenStrings(args)))
+	return kl.GetSymbol(startupCall("bf.route", shenStrings(args)))
 }
 
 func stringList(v kl.Obj) []string {

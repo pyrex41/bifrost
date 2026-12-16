@@ -201,7 +201,7 @@ func TestControllerBootstrap(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			output, err := exec.CommandContext(ctx, runner, dest, "controller").CombinedOutput()
 			cancel()
-			if err != nil || string(output) != "bench\ninsufficient\nagree\nartifacts\n5\nFAIL\nPASS\n" {
+			if err != nil || string(output) != "bench\n17\ninsufficient\nagree\nartifacts\n5\nFAIL\nPASS\n" {
 				t.Fatalf("%s replay: %v %.512s", label, err, output)
 			}
 			t.Logf("%s controller verified", label)

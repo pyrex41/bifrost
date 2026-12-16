@@ -1,3 +1,4 @@
+(load "startup.shen")
 (load "options.shen")
 (load "cli.shen")
 (load "install.shen")

@@ -56,7 +56,7 @@ func skillDescription(fsys fs.FS, name string) string {
 	sc := bufio.NewScanner(f)
 	state := "before"
 	for sc.Scan() {
-		step := stringList(shenCall("bf.skill-header", kl.MakeString(state), kl.MakeString(strings.TrimRight(sc.Text(), "\r"))))
+		step := stringList(startupCall("bf.skill-header", kl.MakeString(state), kl.MakeString(strings.TrimRight(sc.Text(), "\r"))))
 		state = step[0]
 		if state == "done" {
 			return strings.TrimSpace(step[1])
@@ -71,7 +71,7 @@ func skillListRow(name, description string) string {
 	for i := range octets {
 		octets[i] = description[i : i+1]
 	}
-	return kl.GetString(shenCall("bf.skill-list-row", kl.MakeString(name), shenStrings(octets), kl.MakeString("…")))
+	return kl.GetString(startupCall("bf.skill-list-row", kl.MakeString(name), shenStrings(octets), kl.MakeString("…")))
 }
 
 func cmdSkills(rest []string) int {

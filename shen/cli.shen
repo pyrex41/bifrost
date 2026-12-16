@@ -1,14 +1,3 @@
-(define bf.route
-  ["skills" | _] -> skills
-  [Verb | _] -> launch where (or (= Verb "run") (or (= Verb "eval") (= Verb "repl")))
-  ["impls" | _] -> impls
-  ["use" | _] -> use
-  ["env" | _] -> env
-  ["install" | _] -> install
-  ["build" | _] -> build
-  ["bench" | _] -> bench
-  _ -> matrix)
-
 (define bf.flag-name
   "" -> ""
   S -> (bf.flag-name (tlstr S)) where (= "-" (pos S 0))
@@ -52,12 +41,6 @@
 
 (define bf.skill-check
   Rows Mode -> (bf.concat ["(do (tc +) " (bf.skill-check-body Rows Mode (n->string 34))]))
-
-(define bf.after-prefix
-  "" S -> [S]
-  _ "" -> []
-  P S -> (bf.after-prefix (tlstr P) (tlstr S)) where (= (pos P 0) (pos S 0))
-  _ _ -> [])
 
 (define bf.type-error
   "" -> false

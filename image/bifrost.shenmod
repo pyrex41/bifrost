@@ -3,4 +3,4 @@
   (name bifrost)
   (main bf.image-main)
   (requires process/io json fs)
-  (sources tc- "options.shen" "cli.shen" "judge.shen" "normalize.shen" "matrix.shen" "run.shen" "suite.shen" "scope.shen" "parity.shen" "ports.shen" "front.shen" "tools.shen" "skills.shen" "markdown.shen" "install.shen" "report.shen" "bench.shen" "data.shen"))
+  (sources tc- "startup.shen" "options.shen" "cli.shen" "judge.shen" "normalize.shen" "matrix.shen" "run.shen" "suite.shen" "scope.shen" "parity.shen" "ports.shen" "front.shen" "tools.shen" "skills.shen" "markdown.shen" "install.shen" "report.shen" "bench.shen" "data.shen"))

@@ -62,24 +62,3 @@
          Before (if (hd (tl (tl B))) [] Prior)
          Next (if (= Mode "accept") [B | Before] Before)
          [(reverse [B | Before]) | (bf.programs Rest Next)]))
-
-\\ Both launchers feed complete lines and stop at the first description
-\\ or the closing delimiter. A description in the body does not count.
-(define bf.skill-header
-  "before" "---" -> ["inside"]
-  "before" _ -> ["before"]
-  "inside" "---" -> ["done" ""]
-  "inside" Line -> (let Match (bf.after-prefix "description:" Line)
-                        (if (= [] Match) ["inside"] ["done" (hd Match)])))
-
-\\ The original listing uses 100 bytes, including one truncation slot.
-\\ Supply the display glyph at the adapter boundary. Some ports read
-\\ source bytes as characters and would encode the UTF-8 literal twice.
-(define bf.skill-label
-  [] _ _ -> ""
-  [X] _ _ -> X
-  _ 0 Ellipsis -> Ellipsis
-  [X | Xs] N Ellipsis -> (cn X (bf.skill-label Xs (- N 1) Ellipsis)))
-
-(define bf.skill-list-row
-  Name Bytes Ellipsis -> (cn (bf.field Name 24) (bf.skill-label Bytes 99 Ellipsis)))

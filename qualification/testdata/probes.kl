@@ -1,4 +1,5 @@
 (if (= bench (bf.route (cons "bench" ()))) true (simple-error "route"))
+(if (= "17" (bf.option "samples" (hd (tl (bf.command-flags "bifrost bench" (cons "--samples=0x11" ())))))) true (simple-error "options"))
 (if (= insufficient (bf.parity-policy ())) true (simple-error "empty"))
 (if (= agree (bf.parity-policy (cons "same" (cons "same" ())))) true (simple-error "same"))
 (if (= artifacts (bf.parity-policy (cons "same" (cons "different" ())))) true (simple-error "different"))

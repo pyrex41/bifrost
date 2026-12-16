@@ -41,7 +41,8 @@ go test -tags joint -count=1 -v -timeout 30m -run '^Test(SavedImageParity|Memory
 
 TestControllerBootstrap exports the actual Bifrost controller in full
 and sliced modes from each host. A fresh VM initializes each emitted
-kernel, loads all eight controller modules and checks routing, three
+kernel, checks the ordered module inventory against `testdata/controller.modules`,
+loads every listed file and checks routing, hexadecimal flag parsing, three
 parity outcomes, median calculation and two verdicts. Generated user
 code must also agree with the release input under lexical renaming.
 

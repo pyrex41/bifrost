@@ -24,15 +24,6 @@
   [] N -> N
   [[_ Size | _] | Xs] N -> (bf.width Xs (if (> Size N) Size N)))
 
-(define bf.repeat
-  _ N -> "" where (<= N 0)
-  S N -> (bf.chunks S N S 1))
-
-(define bf.chunks
-  _ N Chunk N -> Chunk
-  S N Chunk Size -> (bf.chunks S N (cn Chunk Chunk) (* 2 Size)) where (<= (* 2 Size) N)
-  S N Chunk Size -> (cn Chunk (bf.repeat S (- N Size))))
-
 (define bf.pad
   S Size W -> (cn S (bf.repeat " " (- W Size))))
 
@@ -125,15 +116,6 @@
   Ports Rows -> ["Implementations:" |
      (append (bf.list-ports Ports)
         ["" (bf.concat ["Cases (" (str (length Rows)) "):"]) | (bf.list-rows Rows)])])
-
-\\ The two launchers supply resolved binaries or the discovery error.
-(define bf.fill
-  "" Width -> (bf.repeat " " Width)
-  S Width -> "" where (<= Width 0)
-  S Width -> (bf.fill (tlstr S) (- Width 1)))
-
-(define bf.field
-  S Width -> (cn S (cn (bf.fill S Width) " ")))
 
 (define bf.impl-rows
   _ [] -> []
