@@ -1,0 +1,9 @@
+{
+  "name":"composed-fib",
+  "root":".",
+  "programs_dir":".",
+  "cases":[
+    {"name":"control","mode":"script","program":"generated/fib.shen","expect":"output","golden":"6765"},
+    {"name":"mutation","mode":"script","program":"fault-generated/fib.shen","expect":"output","golden":"6765"}
+  ]
+}

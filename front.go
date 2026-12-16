@@ -58,11 +58,10 @@ func resolveActiveImpl(a *Adapters, override string) (string, string) {
 	if p := readPin(globalPinPath()); p != "" {
 		return p, globalPinPath()
 	}
-	if a.has("shen-cl") {
-		return "shen-cl", "default"
-	}
 	for _, n := range a.names() {
-		return n, "default"
+		if _, err := a.resolveOne(n); err == nil {
+			return n, "default"
+		}
 	}
 	return "", "default"
 }
@@ -151,25 +150,16 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	if verb == "repl" {
 		tmpl := im.Cfg.Repl
 		if tmpl == nil {
-			tmpl = im.Cfg.Eval
+			tmpl = []string{"{bin}"}
 		}
 		argv := make([]string, len(tmpl))
 		for i, t := range tmpl {
 			argv[i] = subTokens(t, map[string]string{"{bin}": im.Bin})
 		}
 		argv = launcherArgv(im.Cfg, argv)
-		argv = wrapExecutable(argv)
+
 		fmt.Fprintf(os.Stderr, "# bifrost repl on %s (%s)\n", name, source)
-		cmd := exec.Command(argv[0], argv[1:]...)
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		if err := cmd.Run(); err != nil {
-			if ee, ok := err.(*exec.ExitError); ok {
-				return ee.ExitCode()
-			}
-			fmt.Fprintln(os.Stderr, "bifrost: launcher error:", err)
-			return 2
-		}
-		return 0
+		return attached(argv)
 	}
 
 	var c aCase
@@ -182,9 +172,9 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	r := runInvocation(buildArgv(im, c, ""), timeoutDefault, false, "")
 	out := r.Out
 	if !*raw {
-		out = normalize(r.Out, nil)
+		out = normalize(im.Cfg.programOutput(c.Mode, r), nil)
 	}
-	if out != "" && !strings.HasSuffix(out, "\n") {
+	if !*raw && out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
 	}
 	fmt.Print(out)
@@ -273,6 +263,34 @@ func cmdUse(rest []string, a *Adapters) int {
 	cfg, _ := a.effective(name)
 	if a.resolveBin(name, cfg) == "" {
 		fmt.Fprintf(os.Stderr, "note: %s is not installed yet — `bifrost install %s`\n", name, name)
+	}
+	return 0
+}
+
+// Native arguments are opaque, including flags, empty strings and "--".
+func cmdExec(a *Adapters, name string, args []string) int {
+	im, err := a.resolveOne(name)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "bifrost:", err)
+		return 2
+	}
+	return attached(append(launcherArgv(im.Cfg, []string{im.Bin}), args...))
+}
+
+func attached(argv []string) int {
+	if len(argv) == 0 || argv[0] == "" {
+		fmt.Fprintln(os.Stderr, "bifrost: empty launcher")
+		return 2
+	}
+	argv = wrapExecutable(argv)
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if err := cmd.Run(); err != nil {
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		fmt.Fprintln(os.Stderr, "bifrost: launcher error:", err)
+		return 2
 	}
 	return 0
 }

@@ -121,12 +121,7 @@ func skipNote(available map[string]Impl, detail string) caseResult {
 var sym = map[string]string{"PASS": "PASS", "FAIL": "FAIL", "DIVERGE": "DVRG", "SKIP": "----"}
 
 func printMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) int {
-	var impls []string
-	for _, n := range implOrder {
-		if _, ok := available[n]; ok {
-			impls = append(impls, n)
-		}
-	}
+	impls := orderedNames(available)
 	namew := len("case")
 	for _, c := range cases {
 		if len(c.Name) > namew {
@@ -339,12 +334,7 @@ func printJSON(available map[string]Impl, skipped map[string]string, results map
 		Impls   map[string]implJSON `json:"impls"`
 	}
 	blob := map[string]any{}
-	var avail []string
-	for _, n := range implOrder {
-		if _, ok := available[n]; ok {
-			avail = append(avail, n)
-		}
-	}
+	avail := orderedNames(available)
 	blob["available"] = avail
 	blob["skipped"] = skipped
 	cj := map[string]caseJSON{}
