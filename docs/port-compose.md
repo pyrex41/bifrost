@@ -58,6 +58,26 @@ own bootstrap. Run the resulting executable's version probe and Bifrost
 matrix before updating supported kernel versions. A clean review does
 not certify behavior, native primitives, or a new kernel release.
 
+## Running an upgrade probe
+
+A port can use insert-after to anchor checks to upstream definitions and
+only_changed to emit one runnable Shen file. Review will flag edits to the
+anchors. For these profiles, check can also run the recomposed file after
+verifying its bytes. For example, from the Shen/Go checkout use
+
+```sh
+bifrost kernel check --kernel "$CANDIDATE" --out "$out" --runner ./shen --runner-arg script .
+```
+
+Bifrost invokes the supplied executable directly, appending the generated
+file path after any repeated --runner-arg values. Use a trusted runner
+and trusted layers. The process must exit successfully and print an exact
+line `BIFROST-PASS NAME VERSION` on stdout. Use the profile name and the
+running kernel's (version) in the probe. Bifrost compares that value to
+the candidate VERSION. A reference interpreter can test several profiles
+in one invocation. That result applies only to the interpreter used.
+The runner does not install a kernel or change build defaults.
+
 ## Existing ports
 
 For shen-wasm, from its checkout after the normal bootstrap and compose:fetch

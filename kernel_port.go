@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -38,6 +39,9 @@ func kernelPort(args []string) int {
 	kernel := fs.String("kernel", "", "candidate kernel source tree")
 	old := fs.String("previous", "", "previous source tree for review")
 	out := fs.String("out", "", "parent of per-port output directories")
+	runner := fs.String("runner", "", "check a single generated probe per port with this executable")
+	var prefix []string
+	fs.Func("runner-arg", "argument before the probe path (repeatable)", func(s string) error { prefix = append(prefix, s); return nil })
 	shared := fs.String("shared", "", "root of shared layers")
 	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage); fs.PrintDefaults() }
 	if err := fs.Parse(args[1:]); err != nil {
@@ -46,7 +50,7 @@ func kernelPort(args []string) int {
 		}
 		return 2
 	}
-	if fs.NArg() == 0 || *kernel == "" || (mode == "review") != (*old != "") || (mode == "review") != (*out == "") {
+	if (*runner != "" && mode != "check") || (*runner == "" && len(prefix) > 0) || fs.NArg() == 0 || *kernel == "" || (mode == "review") != (*old != "") || (mode == "review") != (*out == "") {
 		fs.Usage()
 		return 2
 	}
@@ -61,6 +65,7 @@ func kernelPort(args []string) int {
 		fmt.Fprintln(os.Stderr, "set COMPOSE to shen-compose 0.4.0", err)
 		return 2
 	}
+	var candidate string
 	for _, dir := range []string{*kernel, *old} {
 		if dir == "" {
 			continue
@@ -70,12 +75,15 @@ func kernelPort(args []string) int {
 			fmt.Fprintln(os.Stderr, "missing kernel VERSION in", dir)
 			return 2
 		}
+		if dir == *kernel {
+			candidate = strings.TrimSpace(string(version))
+		}
 		fmt.Fprintln(os.Stderr, dir, strings.TrimSpace(string(version)))
 	}
 	status := 0
 	seen := map[string]bool{}
 	for _, root := range fs.Args() {
-		if err := composePort(ctx, mode, tool, root, *kernel, *old, *out, *shared, seen); err != nil {
+		if err := composePort(ctx, mode, tool, root, *kernel, *old, *out, *shared, seen, probeRunner{*runner, prefix, candidate}); err != nil {
 			fmt.Fprintln(os.Stderr, root, err)
 			status = 1
 		} else {
@@ -89,7 +97,7 @@ func portName(s string) bool {
 	return filepath.IsLocal(s) && filepath.Base(s) == s && s != "." && !strings.HasPrefix(s, "-")
 }
 
-func composePort(ctx context.Context, mode, tool, root, kernel, old, out, shared string, seen map[string]bool) error {
+func composePort(ctx context.Context, mode, tool, root, kernel, old, out, shared string, seen map[string]bool, runner probeRunner) error {
 	data, err := os.ReadFile(filepath.Join(root, "bifrost-port.json"))
 	if err != nil {
 		return err
@@ -210,6 +218,54 @@ func composePort(ctx context.Context, mode, tool, root, kernel, old, out, shared
 		if !bytes.Equal(a, b) {
 			return fmt.Errorf("stale %s", filepath.Join(dest, f.Name()))
 		}
+	}
+	if runner.exe != "" {
+		if len(files) != 1 || filepath.Ext(files[0].Name()) != ".shen" {
+			return fmt.Errorf("runner requires one generated Shen probe")
+		}
+		return runner.run(ctx, p.Name, filepath.Join(stage, files[0].Name()))
+	}
+	return nil
+}
+
+type probeRunner struct {
+	exe     string
+	args    []string
+	version string
+}
+
+func (r probeRunner) run(ctx context.Context, name, path string) error {
+	marker := "BIFROST-PASS " + name + " " + r.version
+	cmd := exec.CommandContext(ctx, r.exe, append(r.args, path)...)
+	cmd.Stderr = os.Stderr
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	scan := bufio.NewScanner(out)
+	found := false
+	for scan.Scan() {
+		line := scan.Text()
+		if strings.HasPrefix(line, "BIFROST-PASS ") {
+			fmt.Println(line)
+		}
+		if line == marker {
+			found = true
+		}
+	}
+	if err := scan.Err(); err != nil {
+		cmd.Process.Kill()
+		cmd.Wait()
+		return err
+	}
+	if err := cmd.Wait(); err != nil {
+		return fmt.Errorf("probe failed: %w", err)
+	}
+	if !found {
+		return fmt.Errorf("missing exact output line %q", marker)
 	}
 	return nil
 }
