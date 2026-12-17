@@ -18,6 +18,9 @@ func main() {
 }
 
 func run(args []string) int {
+	if len(args) > 0 && args[0] == "kernel" {
+		return kernelPort(args[1:])
+	}
 	action := route(args)
 	if action == "skills" { // needs no adapters to list or install
 		return cmdSkills(args[1:])

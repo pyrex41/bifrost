@@ -12,6 +12,8 @@ would, then diffs stdout.
 The official kernel suites stay in each port. Bifrost asks a different
 question: **do the ports agree?**
 
+Port maintainers can [opt into kernel composition](docs/port-compose.md) to review upstream changes and generate specialized Shen sources.
+
 Maintained adapters default to ShenOSKernel 43.7 and keep 43.4:
 `SHEN_KERNEL=43.4 bifrost` runs the older one. See
 [kernels](docs/kernels.md), [Shen/JIT](docs/shen-jit.md) and

@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "name": "shen-jit",
+  "groups": [
+    {
+      "source": "extensions",
+      "files": [
+        "launcher.shen"
+      ],
+      "layers": [
+        "src/port/launcher"
+      ],
+      "only_changed": true,
+      "reindent": true
+    },
+    {
+      "source": "sources",
+      "files": [
+        "core.shen",
+        "declarations.shen",
+        "dict.shen",
+        "load.shen",
+        "macros.shen",
+        "prolog.shen",
+        "reader.shen",
+        "sequent.shen",
+        "sys.shen",
+        "toplevel.shen",
+        "track.shen",
+        "writer.shen",
+        "yacc.shen"
+      ],
+      "layers": [
+        "src/port/kernel"
+      ],
+      "only_changed": true,
+      "reindent": true
+    }
+  ]
+}
