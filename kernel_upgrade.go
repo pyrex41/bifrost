@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,11 +11,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
 
 type upgradeConfig struct {
+	Rolling                             bool `json:"rolling"`
+	Restage                             bool `json:"restage"`
 	HostOnly                            bool `json:"host_only"`
 	Baseline, Digest                    string
 	ProbeFile                           string `json:"probe_file"`
@@ -26,7 +30,22 @@ type upgradeOptions struct {
 	all, execute, pr                                                 bool
 }
 
+var releaseDigest = regexp.MustCompile("^[a-f0-9]{64}$")
 var kernelNumber = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+// Components are canonical unsigned decimal strings, possibly larger than int.
+func olderKernel(a, b string) bool {
+	x, y := strings.Split(a, "."), strings.Split(b, ".")
+	for i, n := range x {
+		if len(n) != len(y[i]) {
+			return len(n) < len(y[i])
+		}
+		if n != y[i] {
+			return n < y[i]
+		}
+	}
+	return false
+}
 
 func kernelUpgrade(args []string) int {
 	var o upgradeOptions
@@ -184,6 +203,17 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	if cfg.Rolling {
+		if !kernelNumber.MatchString(cfg.Baseline) || !releaseDigest.MatchString(cfg.Digest) || cfg.Previous != "" || !slices.Contains(cfg.Paths, "bifrost-upgrade.json") {
+			return errors.New("rolling profiles need a pinned baseline and bifrost-upgrade.json in paths")
+		}
+		if cfg.Baseline == o.version && cfg.Digest != o.sha {
+			return errors.New("release digest conflicts with reviewed version")
+		}
+		if olderKernel(o.version, cfg.Baseline) {
+			return errors.New("cannot roll review baseline backwards")
+		}
+	}
 	old := o.previous
 	if old == "" && filepath.IsLocal(cfg.Previous) {
 		old = filepath.Join(dir, cfg.Previous)
@@ -193,7 +223,7 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 		old = o.kernel
 	}
 	if old == "" && cfg.Baseline != "" {
-		if !kernelNumber.MatchString(cfg.Baseline) || len(cfg.Digest) != 64 || strings.Trim(cfg.Digest, "0123456789abcdef") != "" {
+		if !kernelNumber.MatchString(cfg.Baseline) || !releaseDigest.MatchString(cfg.Digest) {
 			return errors.New("invalid pinned baseline")
 		}
 		cache := filepath.Join(o.out, "baselines", cfg.Baseline+"-"+cfg.Digest)
@@ -274,6 +304,9 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 		name string
 		args []string
 	}{{"stage", cfg.Stage}, {"build", cfg.Build}, {"certify", cfg.Certify}} {
+		if cfg.Rolling && current && step.name == "stage" && !cfg.Restage {
+			continue
+		}
 		fmt.Println(root, step.name)
 		if err = run(step.args, false); err != nil {
 			return fmt.Errorf("%s failed: %w", step.name, err)
@@ -284,6 +317,11 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	}
 	if err = run(append(cfg.Probe, filepath.Join(composed, probeFile)), true); err != nil {
 		return err
+	}
+	if cfg.Rolling {
+		if err := o.reviewPin(work, data, current); err != nil {
+			return err
+		}
 	}
 	if _, err = commandOutput(ctx, work, "git", "diff", "--cached", "--quiet"); err != nil {
 		return errors.New("port commands must leave changes unstaged")
@@ -302,11 +340,21 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	if _, err = commandOutput(ctx, work, "git", "diff", "--exit-code", "--quiet"); err != nil {
 		return errors.New("unstaged tracked changes")
 	}
+	if cfg.Rolling && files == "bifrost-upgrade.json" {
+		return errors.New("only the review pin changed")
+	}
+	if cfg.Rolling && current && files != "" {
+		return errors.New("reviewed release produced unexpected changes")
+	}
 	if files == "" {
 		if !current {
 			return errors.New("no upgrade changes staged")
 		}
-		fmt.Println(root, "CURRENT (checks passed, no PR)", work)
+		if cfg.HostOnly {
+			fmt.Println(root, "CURRENT (host checks only, native kernel unverified, no PR)", work)
+		} else {
+			fmt.Println(root, "CURRENT (checks passed, no PR)", work)
+		}
 		return nil
 	}
 	if cfg.HostOnly {
@@ -318,6 +366,33 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 		return nil
 	}
 	return o.publish(ctx, root, work, cfg.HostOnly)
+}
+
+// Only Bifrost owns the rolling pin. Leave the old value available to
+// adapter commands until the candidate passes the final runtime probe.
+func (o upgradeOptions) reviewPin(work string, original []byte, current bool) error {
+	path := filepath.Join(work, "bifrost-upgrade.json")
+	got, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(original, got) {
+		return errors.New("adapter changed managed upgrade manifest")
+	}
+	if current {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(original, &fields); err != nil {
+		return err
+	}
+	fields["baseline"], _ = json.Marshal(o.version)
+	fields["digest"], _ = json.Marshal(o.sha)
+	pin, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(pin, '\n'), 0644)
 }
 
 // Use the caller's Git transport for the branch and gh for the PR.
@@ -352,11 +427,44 @@ func (o upgradeOptions) publish(ctx context.Context, root, work string, hostOnly
 	if hostOnly {
 		title = "Check host compatibility with ShenOSKernel " + o.version
 	}
-	if _, err = commandOutput(ctx, work, "git", "commit", "-m", title); err != nil {
+	ref := "refs/heads/" + branch
+	existing, err := commandOutput(ctx, root, "git", "ls-remote", "origin", ref)
+	if err != nil {
 		return err
 	}
-	if _, err = commandOutput(ctx, work, "git", "push", remote, "HEAD:refs/heads/"+branch); err != nil {
-		return err
+	if existing == "" {
+		if _, err = commandOutput(ctx, work, "git", "commit", "-m", title); err != nil {
+			return err
+		}
+		if _, err = commandOutput(ctx, work, "git", "push", remote, "HEAD:"+ref); err != nil {
+			return err
+		}
+	} else {
+		// Retry after a successful push. Compare content and ancestry, since
+		// recreating a commit at a different time changes its object ID.
+		if _, err = commandOutput(ctx, work, "git", "fetch", "--no-tags", remote, ref); err != nil {
+			return err
+		}
+		tree, err := commandOutput(ctx, work, "git", "write-tree")
+		if err != nil {
+			return err
+		}
+		meta, err := commandOutput(ctx, work, "git", "show", "-s", "--format=%H %P %T", "FETCH_HEAD")
+		if err != nil {
+			return err
+		}
+		oid, _, _ := strings.Cut(existing, "\t")
+		if meta != oid+" "+head+" "+tree {
+			return fmt.Errorf("existing %s differs from candidate or base", branch)
+		}
+		found, e := commandOutput(ctx, root, "gh", "pr", "list", "--repo", repo, "--head", branch, "--base", base, "--state", "open", "--json", "headRefOid,url", "--jq", `.[] | select(.headRefOid == "`+oid+`") | .url`)
+		if e != nil {
+			return e
+		}
+		if found != "" {
+			fmt.Println(found)
+			return nil
+		}
 	}
 	body := fmt.Sprintf("Bifrost reviewed and composed the kernel sources, ran the port build and certification commands, and verified the runtime probe for %s.\n\nArchive SHA-256: %s", o.version, o.sha)
 	if hostOnly {

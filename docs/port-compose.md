@@ -125,12 +125,15 @@ profile. For example, the Shen/Go adapter uses
 
 ```json
 {
-  "previous": "kernel/43.7",
+  "rolling": true,
+  "restage": true,
+  "baseline": "43.7",
+  "digest": "55911dd95b719aa0eaeff8fbd926fcbbb9cfafab04dc01f6e283750b9461e487",
   "stage": ["python3", "scripts/stage-kernel.py"],
   "build": ["make", "upgrade-build"],
   "certify": ["make", "test-all"],
   "probe": ["./shen", "script"],
-  "paths": ["kernel", "kl", "cmd/shen"]
+  "paths": ["kernel", "kl", "cmd/shen", "bifrost-upgrade.json"]
 }
 ```
 
@@ -158,6 +161,50 @@ bifrost kernel upgrade 43.9 --sha256 "$SHA256" --execute \
 git -C candidate-439/ports/shen-go diff --cached --stat
 ```
 
+### Rolling review baselines
+
+Set `rolling` to true, pin `baseline` and `digest`, and include
+`bifrost-upgrade.json` in `paths`. Keep the runtime default in the port.
+Bifrost leaves the old review pin available throughout staging and testing.
+After the runtime probe passes, it advances the pin in the candidate clone.
+The next upgrade uses that pin once you merge the change. A change to the
+pin alone fails. An older release or a different digest for the same version
+also fails. Use a separate checkout for historical builds.
+
+An exact repeat skips insertion and runs the build, certification and
+probe again. Set `restage` to true if your stage command must verify
+installed files or reconstruct temporary inputs. It must handle the exact
+pin without duplicating registrations. Bifrost reports CURRENT only with
+a clean diff. Adapter commands must leave the managed manifest untouched.
+
+### Adapter conformance
+
+From the Bifrost repository, save a trusted release list as releases.json.
+This example exercises Go. Supply each port's own prerequisites and use
+independently reviewed totals for each release.
+
+```json
+[
+  {
+    "version": "43.9",
+    "sha256": "c1f15da146c3b32e901925eacfba957dc7a2ba9908e1a4cc258a4d9e7374f63d",
+    "env": {"SHEN_SUITE_COUNTS": "159 244"}
+  }
+]
+```
+
+```sh
+go build -o ./bifrost .
+python3 scripts/check-upgrade.py --bifrost ./bifrost ../shen-go releases.json "$(mktemp -d)/checks"
+```
+
+Append releases in order to check successive upgrades. Optional `archive`
+and `previous` entries supply local inputs. The script compares the staged
+Git trees and composed bytes from two independent runs, commits one candidate
+locally, then verifies a clean installed-release rerun. Each subsequent
+release starts from that local commit. It never requests publication.
+The output directory retains all clones for inspection.
+
 ### Opening pull requests
 
 To run the gates and publish passing ports, repeat with --execute --pr
@@ -171,8 +218,11 @@ The checkout must match the current GitHub default branch. This implementation
 requires direct push access to a github.com origin using HTTPS or git@github.com
 SSH syntax. It pushes bifrost/kernel-VERSION without force. There is no
 automatic fork, merge, tag or release. If PR creation fails after the push,
-the branch remains available for recovery. Use the retained candidate clone
-to inspect the commit before retrying PR creation.
+the branch remains available for recovery. Inspect the retained candidate clone
+and retry with a new output directory. Bifrost reuses the branch only when
+its sole parent and entire tree match the new run. It returns an existing
+open PR for that commit or retries PR creation. A change in branch contents
+or base requires manual review.
 
 ### Ports with partial source trees
 
