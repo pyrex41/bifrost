@@ -175,6 +175,11 @@ func TestShenTruffleAdapter(t *testing.T) {
 
 func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 	s := defaultSuite()
+	cleanup, err := s.preparePrograms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
 	if s.DefaultCwd == "" {
 		t.Fatal("default suite cwd must not be empty")
 	}
@@ -182,7 +187,7 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 	if _, err := os.Stat(probe); err != nil {
 		t.Fatalf("load-echo probe missing at %s: %v", probe, err)
 	}
-	cases, err := s.loadCases(false)
+	cases, err := s.loadCases(false, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +201,7 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 			if got := s.cwdFor(c); got != s.DefaultCwd && got != s.Root {
 				absRoot, _ := filepath.Abs(s.Root)
 				if got != absRoot {
-					t.Fatalf("cwdFor(load-toplevel-echo) = %q, want checkout %q", got, s.DefaultCwd)
+					t.Fatalf("cwdFor(load-toplevel-echo) = %q, want embedded root %q", got, s.DefaultCwd)
 				}
 			}
 		}
@@ -207,8 +212,8 @@ func TestDefaultSuiteCwdIsCheckout(t *testing.T) {
 }
 
 func TestShenRustAdapter(t *testing.T) {
-	if targetToImpl["rust"] != "shen-rust" {
-		t.Fatalf("rust shake target maps to %q", targetToImpl["rust"])
+	if deployTargets()["rust"] != "shen-rust" {
+		t.Fatalf("rust shake target maps to %q", deployTargets()["rust"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -241,8 +246,8 @@ func TestShenRustAdapter(t *testing.T) {
 }
 
 func TestShenJitAdapter(t *testing.T) {
-	if targetToImpl["jit"] != "shen-jit" {
-		t.Fatalf("jit shake target maps to %q", targetToImpl["jit"])
+	if deployTargets()["jit"] != "shen-jit" {
+		t.Fatalf("jit shake target maps to %q", deployTargets()["jit"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -276,8 +281,8 @@ func TestShenJitAdapter(t *testing.T) {
 }
 
 func TestShenCAdapter(t *testing.T) {
-	if targetToImpl["c"] != "shen-c" {
-		t.Fatalf("c shake target maps to %q", targetToImpl["c"])
+	if deployTargets()["c"] != "shen-c" {
+		t.Fatalf("c shake target maps to %q", deployTargets()["c"])
 	}
 	a, err := loadAdapters()
 	if err != nil {
@@ -365,8 +370,8 @@ func TestShenErlAdapter(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("shen-erl eval argv = %v, want %v", got, want)
 	}
-	if targetToImpl["erlang"] != "shen-erl" {
-		t.Fatalf("erlang shake target maps to %q", targetToImpl["erlang"])
+	if deployTargets()["erlang"] != "shen-erl" {
+		t.Fatalf("erlang shake target maps to %q", deployTargets()["erlang"])
 	}
 }
 
@@ -403,11 +408,11 @@ func TestReorderArgs(t *testing.T) {
 
 func TestRouterRecognisesSubcommands(t *testing.T) {
 	for _, v := range []string{"run", "eval", "repl", "impls", "use", "env", "install", "build"} {
-		if !subcommands[v] {
+		if route([]string{v}) == "matrix" {
 			t.Errorf("subcommand %q not recognised", v)
 		}
 	}
-	if subcommands["--list"] || subcommands["--suite"] {
+	if route([]string{"--list"}) != "matrix" || route([]string{"--suite"}) != "matrix" {
 		t.Error("test-matrix flags must not be treated as subcommands")
 	}
 }
@@ -483,9 +488,10 @@ func TestKnownDivergenceTablePinsBuckets(t *testing.T) {
 // The shaker refuses a host on another kernel, so a parity case limited to 43.2
 // must not run one and report its refusal as a failure.
 func TestYggdrasilParityHonoursKernels(t *testing.T) {
+	t.Setenv("BIFROST_PARITY_USER_KL", "")
 	cfg := Adapter{Kernel: "43.1"}
 	c := aCase{Name: "t", Expect: "yggdrasil-parity", Kernels: []string{"43.2"}}
-	res := runYggdrasilParity(c, map[string]Impl{"old-port": {Cfg: cfg}})
+	res := runYggdrasilParity(c, map[string]Impl{"old-port": {Cfg: cfg}}, false)
 	if res.Verdict != "PASS" || !strings.Contains(res.Detail, "no matching kernels") {
 		t.Fatalf("a 43.1 host was not filtered out: %+v", res)
 	}
@@ -522,6 +528,95 @@ func TestHushTableCoversEveryAdapter(t *testing.T) {
 		}
 		if _, ok := table[n]; !ok {
 			t.Errorf("%s has no row in the hush table", n)
+		}
+	}
+}
+
+func TestWasmMatrixTransport(t *testing.T) {
+	raw := "first\nloaded\nbifrost.end\nbifrost.end\n"
+	got := matrixObservation(runResult{Out: raw}, true, false, nil)
+	if got.Raw != raw || got.Norm != "first\nloaded\nbifrost.end" {
+		t.Fatal(got)
+	}
+	got = matrixObservation(runResult{Out: "broken"}, true, false, nil)
+	if got.ProtocolError == "" || got.Timeout {
+		t.Fatal(got)
+	}
+	for _, quoted := range []bool{false, true} {
+		got = matrixObservation(runResult{Out: "\"foobar\"\n"}, false, quoted, nil)
+		if (got.Norm == "foobar") != quoted {
+			t.Fatal(got)
+		}
+	}
+	if buildArgv(Impl{Bin: "x", Cfg: Adapter{Eval: []string{"{expr}"}}}, aCase{Mode: "eval", Expr: "{bin}"}, "")[0] != "{bin}" {
+		t.Fatal("argument data treated as a template")
+	}
+}
+
+func TestEmbeddedSuiteIsolation(t *testing.T) {
+	s := defaultSuite()
+	cleanup, err := s.preparePrograms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	for _, name := range []string{"eof-read.txt", "eof-lineread.txt", "load-echo-probe.shen"} {
+		path := filepath.Join(s.cwdFor(aCase{Cwd: "."}), "programs", name)
+		actual, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expected, err := embeddedPrograms.ReadFile("programs/" + name)
+		if err != nil || string(actual) != string(expected) {
+			t.Fatalf("embedded %s differs", name)
+		}
+	}
+	cleanup()
+	if _, err := os.Stat(s.Root); !os.IsNotExist(err) {
+		t.Fatalf("suite directory survived cleanup: %v", err)
+	}
+}
+
+func TestDeploymentEvidence(t *testing.T) {
+	for _, row := range []struct{ a, b, second, want string }{
+		{"SKIP", "SKIP", "ok", "FAIL"},
+		{"PASS", "SKIP", "ok", "FAIL"},
+		{"PASS", "FAIL", "ok", "FAIL"},
+		{"PASS", "PASS", "other", "FAIL"},
+		{"PASS", "PASS", "ok", "PASS"},
+	} {
+		results := map[string]*implResult{"a": {Norm: "ok", Status: row.a}, "b": {Norm: row.second, Status: row.b}}
+		if got := deployVerdict(results, "ok"); got.Verdict != row.want {
+			t.Fatalf("deployment %+v: %+v", row, got)
+		}
+		if row.want == "PASS" && deployVerdict(results, "missing").Verdict != "FAIL" {
+			t.Fatal("accepted missing marker")
+		}
+	}
+}
+
+func TestRegistryPlatform(t *testing.T) {
+	for os, key := range map[string]string{"windows": "win32", "linux": "linux", "darwin": "darwin"} {
+		if got := registryPlatform(os); got != key {
+			t.Errorf("%s maps to %s, expected %s", os, got, key)
+		}
+	}
+}
+
+func TestLauncherNotices(t *testing.T) {
+	for _, prefix := range []string{"Picked up ", "NOTE: Picked up "} {
+		for _, key := range []string{"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"} {
+			line := prefix + key + ":"
+			for _, s := range []string{line, "  " + line + " -Dtest"} {
+				if got := normalize(s+"\n42", nil); got != "42" {
+					t.Fatalf("%q gave %q", s, got)
+				}
+			}
+			for _, s := range []string{"printed " + line, prefix + key, prefix + key + "_USER:"} {
+				if got := normalize(s, nil); got != s {
+					t.Fatalf("%q gave %q", s, got)
+				}
+			}
 		}
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // The agent skills ride in the binary, so `bifrost skills install` works from a
@@ -26,18 +28,6 @@ func skillsRoot() fs.FS {
 	}
 	return sub
 }
-
-// skillTargets maps each harness to where it discovers skills, globally (under
-// $HOME) and per project (under --project DIR). raw has no convention: it
-// writes the Markdown files alone into --dir.
-var skillTargets = map[string]struct{ global, project string }{
-	"claude":   {".claude/skills", ".claude/skills"},
-	"codex":    {".agents/skills", ".agents/skills"},
-	"pi":       {".pi/agent/skills", ".pi/skills"},
-	"opencode": {".config/opencode/skills", ".opencode/skills"},
-}
-
-var skillTargetOrder = []string{"claude", "codex", "pi", "opencode"}
 
 // skillNames lists the skills in fsys: each top-level directory that holds a
 // SKILL.md.
@@ -58,26 +48,30 @@ func skillNames(fsys fs.FS) []string {
 
 // skillDescription reads the description line of a SKILL.md's front matter.
 func skillDescription(fsys fs.FS, name string) string {
-	b, err := fs.ReadFile(fsys, path.Join(name, "SKILL.md"))
+	f, err := fsys.Open(path.Join(name, "SKILL.md"))
 	if err != nil {
 		return ""
 	}
-	sc := bufio.NewScanner(strings.NewReader(string(b)))
-	inFront := false
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	state := "before"
 	for sc.Scan() {
-		line := strings.TrimRight(sc.Text(), "\r")
-		if line == "---" {
-			if inFront {
-				break
-			}
-			inFront = true
-			continue
-		}
-		if inFront && strings.HasPrefix(line, "description:") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "description:"))
+		step := stringList(startupCall("bf.skill-header", kl.MakeString(state), kl.MakeString(strings.TrimRight(sc.Text(), "\r"))))
+		state = step[0]
+		if state == "done" {
+			return strings.TrimSpace(step[1])
 		}
 	}
 	return ""
+}
+
+// Shen/Go indexes Unicode scalars, while the listing and Shen/JIT use bytes.
+func skillListRow(name, description string) string {
+	octets := make([]string, len(description))
+	for i := range octets {
+		octets[i] = description[i : i+1]
+	}
+	return kl.GetString(startupCall("bf.skill-list-row", kl.MakeString(name), shenStrings(octets), kl.MakeString("…")))
 }
 
 func cmdSkills(rest []string) int {
@@ -91,7 +85,7 @@ func cmdSkills(rest []string) int {
 	switch rest[0] {
 	case "list":
 		for _, n := range skillNames(skillsRoot()) {
-			fmt.Printf("%-24s %s\n", n, truncate(skillDescription(skillsRoot(), n), 100))
+			fmt.Println(skillListRow(n, skillDescription(skillsRoot(), n)))
 		}
 		return 0
 	case "install":
@@ -118,82 +112,62 @@ targets: claude, codex, pi, opencode, all (the four harnesses), raw (Markdown on
 check typechecks every shen block in the skills on a port (see skills/README.md).
 `
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
-
 func cmdSkillsInstall(rest []string) int {
-	fsx := newFlagSet("bifrost skills install")
-	target := fsx.String("target", "", "claude, codex, pi, opencode, all or raw")
-	project := fsx.String("project", "", "install into this project instead of $HOME")
-	dir := fsx.String("dir", "", "destination for --target raw")
-	force := fsx.Bool("force", false, "replace skills that are already installed")
-	dry := fsx.Bool("dry-run", false, "print what would be written")
-	if err := fsx.Parse(reorderArgs(rest, "target", "project", "dir")); err != nil {
+	options, positional, parsed := commandFlags("bifrost skills install", rest)
+	if !parsed {
 		return 2
 	}
-	names, ok := selectSkills(skillsRoot(), fsx.Args())
+	target := options["target"]
+	project := options["project"]
+	dir := options["dir"]
+	force := options["force"] == "true"
+	dry := options["dry-run"] == "true"
+
+	names, ok := selectSkills(skillsRoot(), positional)
 	if !ok {
 		return 2
 	}
-	var dests []skillDest
-	switch *target {
-	case "":
-		fmt.Fprint(os.Stderr, "bifrost skills install: need --target\n"+skillsUsage)
-		return 2
-	case "raw":
-		if *dir == "" {
+	plan := shenCall("bf.skill-plan", kl.MakeString(target), controllerBool(project != ""), kl.MakeString(dir))
+	base := project
+	if base == "" && target != "" && dir == "" && target != "raw" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "bifrost skills install:", err)
+			return 2
+		}
+		base = home
+	}
+	if kl.IsSymbol(plan) {
+		switch kl.GetSymbol(plan) {
+		case "missing":
+			fmt.Fprint(os.Stderr, "bifrost skills install: need --target\n"+skillsUsage)
+		case "missing-dir":
 			fmt.Fprintln(os.Stderr, "bifrost skills install: --target raw needs --dir DIR")
-			return 2
-		}
-		dests = []skillDest{{"raw", *dir, true}}
-	default:
-		if *dir != "" {
+		case "unexpected-dir":
 			fmt.Fprintln(os.Stderr, "bifrost skills install: --dir is only for --target raw; use --project")
-			return 2
+		default:
+			fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", target, skillsUsage)
 		}
-		targets := []string{*target}
-		if *target == "all" {
-			targets = skillTargetOrder
-		}
-		base := *project
-		if base == "" {
-			home, err := os.UserHomeDir()
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "bifrost skills install:", err)
-				return 2
-			}
-			base = home
-		}
-		for _, t := range targets {
-			spec, ok := skillTargets[t]
-			if !ok {
-				fmt.Fprintf(os.Stderr, "bifrost skills install: unknown target %q\n%s", t, skillsUsage)
-				return 2
-			}
-			sub := spec.global
-			if *project != "" {
-				sub = spec.project
-			}
-			dests = append(dests, skillDest{t, filepath.Join(base, filepath.FromSlash(sub)), false})
-		}
+		return 2
 	}
 	rc := 0
-	for _, d := range dests {
+	for _, row := range kl.ListToSlice(plan) {
+		pair := stringList(row)
+		name, root := pair[0], pair[1]
+		if name != "raw" {
+			root = filepath.Join(base, filepath.FromSlash(root))
+		}
 		for _, n := range names {
-			to := filepath.Join(d.root, n)
-			if *dry {
+			to := filepath.Join(root, n)
+			if dry {
 				fmt.Printf("would install %s -> %s\n", n, to)
 			}
-			if err := installSkill(skillsRoot(), n, to, d.mdOnly, *force, *dry); err != nil {
-				fmt.Fprintf(os.Stderr, "bifrost skills install: %s: %v\n", d.target, err)
+			if err := installSkill(skillsRoot(), n, to, name == "raw", force, dry); err != nil {
+				fmt.Fprintf(os.Stderr, "bifrost skills install: %s: %v\n", name, err)
 				rc = 1
 				continue
 			}
-			if !*dry {
+			if !dry {
 				fmt.Printf("installed %s -> %s\n", n, to)
 			}
 		}
@@ -201,68 +175,98 @@ func cmdSkillsInstall(rest []string) int {
 	return rc
 }
 
-type skillDest struct {
-	target string
-	root   string
-	mdOnly bool
-}
-
 func selectSkills(fsys fs.FS, args []string) ([]string, bool) {
 	all := skillNames(fsys)
-	if len(args) == 0 {
-		return all, true
+	selection := shenCall("bf.skill-selection", shenStrings(all), shenStrings(args))
+	result := kl.ListToSlice(selection)
+	if len(result) > 0 && kl.IsSymbol(result[0]) {
+		fmt.Fprintf(os.Stderr, "bifrost skills: no skill %q (have: %s)\n", kl.GetString(result[1]), strings.Join(all, ", "))
+		return nil, false
 	}
-	known := map[string]bool{}
-	for _, n := range all {
-		known[n] = true
-	}
-	for _, a := range args {
-		if !known[a] {
-			fmt.Fprintf(os.Stderr, "bifrost skills: no skill %q (have: %s)\n", a, strings.Join(all, ", "))
-			return nil, false
-		}
-	}
-	return args, true
+	return stringList(selection), true
 }
 
-// installSkill copies NAME from fsys into dest. An existing dest is left
-// alone unless force, in which case it is replaced whole, so files a newer
-// version dropped do not linger. mdOnly copies only Markdown files.
+// installSkill supplies filesystem operations to the shared Shen installer.
+// No destination is moved until every selected file has been staged.
 func installSkill(fsys fs.FS, name, dest string, mdOnly, force, dry bool) error {
-	if _, err := os.Lstat(dest); err == nil {
-		if !force {
-			return fmt.Errorf("%s exists (use --force to replace it)", dest)
-		}
-		if !dry {
-			if err := os.RemoveAll(dest); err != nil {
-				return err
-			}
-		}
+	_, err := os.Lstat(dest)
+	if err != nil && !os.IsNotExist(err) {
+		return err
 	}
-	src := name
-	return fs.WalkDir(fsys, src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
+	action := shenCall("bf.skill-action", controllerBool(err == nil), controllerBool(force), controllerBool(dry))
+	if kl.GetSymbol(action) == "refuse" {
+		return fmt.Errorf("%s exists (use --force to replace it)", dest)
+	}
+	var files []string
+	if err := fs.WalkDir(fsys, name, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			files = append(files, strings.TrimPrefix(p, name+"/"))
 		}
-		rel := strings.TrimPrefix(strings.TrimPrefix(p, src), "/")
-		out := filepath.Join(dest, filepath.FromSlash(rel))
-		if d.IsDir() {
-			if dry {
-				return nil
+		return err
+	}); err != nil {
+		return err
+	}
+	files = stringList(shenCall("bf.skill-files", controllerBool(mdOnly), shenStrings(files)))
+	if len(files) == 0 {
+		return fmt.Errorf("empty skill")
+	}
+	if kl.GetSymbol(action) == "preview" {
+		for _, file := range files {
+			fmt.Printf("  %s\n", filepath.Join(dest, filepath.FromSlash(file)))
+		}
+		return nil
+	}
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0755); err != nil {
+		return err
+	}
+	temp, err := os.MkdirTemp(parent, ".bifrost-")
+	if err != nil {
+		return err
+	}
+	stage, old := filepath.Join(temp, "new"), filepath.Join(temp, "old")
+	return publishSkill(action, func(op string) error {
+		switch op {
+		case "copy":
+			for _, file := range files {
+				b, err := fs.ReadFile(fsys, path.Join(name, file))
+				if err != nil {
+					return err
+				}
+				out := filepath.Join(stage, filepath.FromSlash(file))
+				if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
+					return err
+				}
+				if err := os.WriteFile(out, b, 0644); err != nil {
+					return err
+				}
 			}
-			return os.MkdirAll(out, 0o755)
-		}
-		if mdOnly && !strings.HasSuffix(p, ".md") {
 			return nil
+		case "backup":
+			return os.Rename(dest, old)
+		case "place":
+			return os.Rename(stage, dest)
+		case "restore":
+			return os.Rename(old, dest)
+		case "discard":
+			return os.RemoveAll(temp)
+		default:
+			return fmt.Errorf("unknown skill operation %q", op)
 		}
-		if dry {
-			fmt.Printf("  %s\n", out)
-			return nil
-		}
-		b, err := fs.ReadFile(fsys, p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(out, b, 0o644)
 	})
+}
+
+// The callback is scoped to this call. It must not reenter the controller.
+func publishSkill(action kl.Obj, step func(string) error) error {
+	io := kl.MakeNative(func(c *kl.ControlFlow) {
+		msg := ""
+		if err := step(kl.GetSymbol(c.Get(1))); err != nil {
+			msg = err.Error()
+		}
+		c.Return(kl.MakeString(msg))
+	}, 1)
+	if msg := kl.GetString(shenCall("bf.publish-skill", action, io)); msg != "" {
+		return fmt.Errorf("%s", msg)
+	}
+	return nil
 }

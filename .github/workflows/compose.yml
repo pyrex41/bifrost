@@ -1,0 +1,169 @@
+name: Shen composition
+
+on:
+  push:
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
+  pull_request:
+    paths: ["*.go", "qualification/testdata/**", "adapters.json", "go.mod", "shen/**", "scripts/self-*/**", "scripts/self-host.sh", "compose/**", "programs/**", "image/**", "skills/**", "cases/**", ".github/workflows/compose.yml"]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - name: Install verified build tools
+        run: |
+          set -euo pipefail
+          field() { awk -F '"' -v key="$1" '$1 == key " = " { print $2 }' compose/tool.lock; }
+          fetch() {
+            local name="$1" version="$2" pin="$3"
+            local file="$name-$version-linux-x86_64-static"
+            curl -fsSL --max-time 90 --retry 2 "https://github.com/tizoc/$name/releases/download/v$version/$file.tar.gz" -o "$RUNNER_TEMP/$file.tar.gz"
+            echo "$pin  $RUNNER_TEMP/$file.tar.gz" | sha256sum -c -
+            tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/$file.tar.gz"
+            echo "$RUNNER_TEMP/$file" >> "$GITHUB_PATH"
+          }
+          fetch shen-compose "$(field version)" "$(field linux_x86_64_static_sha256)"
+          fetch shen-jit "$(field jit_version)" "$(field jit_linux_x86_64_static_sha256)"
+      - name: Verify composition and drift report
+        run: |
+          set -eu
+          mkdir -p compose/generated compose/fault-generated
+          closed=$(mktemp -d)
+          shen/options.sh --check
+          shen-compose --config compose/closed.shen --list
+          shen-compose --config compose/closed.shen --output "$closed"
+          shen-compose --config compose/closed.shen --output "$closed" --check
+          printf '\nchanged\n' >>"$closed/bench.shen"
+          if shen-compose --config compose/closed.shen --output "$closed" --check; then exit 1; fi
+          shen-compose --config compose/compose.shen --list
+          shen-compose --config compose/compose.shen
+          shen-compose --config compose/fault-compose.shen
+          shen-compose --config compose/compose.shen --check
+          repeat=$(mktemp -d)
+          shen-compose --config compose/compose.shen --output "$repeat"
+          diff -ru compose/generated "$repeat"
+          old=$(mktemp -d)
+          cp programs/fib.shen "$old/fib.shen"
+          perl -0pi -e 's/0 -> 0/0 -> 2/' "$old/fib.shen"
+          shen-compose --config compose/compose.shen --source programs --review-against "$old" | tee "$RUNNER_TEMP/drift.txt"
+          grep -q changed "$RUNNER_TEMP/drift.txt"
+      - name: Execute instrumentation and detect injected fault
+        run: |
+          set -eu
+          shen-jit eval -l compose/generated/fib.shen -e '(value *bifrost-trace-count*)' > trace.txt
+          grep -Fx 10945 trace.txt
+          go build -o "$RUNNER_TEMP/bifrost" .
+          rc=0
+          BIFROST_SHEN_JIT=$(command -v shen-jit) "$RUNNER_TEMP/bifrost" --impls shen-jit --suite compose/probe.json > report.txt || rc=$?
+          test "$rc" = 1
+          grep -E '^control +PASS +PASS' report.txt
+          grep -F '! mutation: golden="6765"; mismatches: shen-jit="10946"' report.txt
+      - name: Rebuild controller and compare full and sliced binaries
+        run: YGGDRASIL_HOST=$(command -v shen-jit) shen/verify.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify four distinct stage-1 hosts
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          git init -q shaker
+          git -C shaker fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat "$GITHUB_WORKSPACE/shen/yggdrasil.rev")"
+          git -C shaker checkout --detach FETCH_HEAD
+          (cd shaker && go build -trimpath -o "$RUNNER_TEMP/yggdrasil" .)
+          (cd shaker && YGGDRASIL_HOST=$(command -v shen-jit) scripts/build-image.sh "$RUNNER_TEMP/ygg-image")
+          "$GITHUB_WORKSPACE/image/prepare-wasm.sh" "$PWD/shaker" "$PWD/wasm"
+          curl --max-time 90 --retry 2 -fsSL https://github.com/tizoc/shen-scheme/releases/download/v0.55/shen-scheme-v0.55-linux-x64-bin.tar.gz -o scheme.tgz
+          echo '3006fdb1bfac6076308af878b2130b474fb4e049fa29f76e54d10f2e50ba8872  scheme.tgz' | sha256sum -c -
+          mkdir scheme
+          tar -xzf scheme.tgz --strip-components=1 -C scheme
+          export BIFROST_SHEN_JIT=$(command -v shen-jit)
+          export BIFROST_SHEN_SCHEME="$PWD/scheme/bin/shen-scheme"
+          export BIFROST_SHEN_WASM="$PWD/wasm/scripts/shen-wasm-cli.mjs"
+          export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil" BIFROST_YGGDRASIL_DIR="$PWD/shaker"
+          export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
+          export PATH="$PWD/wasm/node_modules/.bin:$PATH"
+          cd "$GITHUB_WORKSPACE"
+          export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
+          go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
+          go test -tags joint -count=1 -v -timeout 12m -run '^Test(SavedImageParity|MemoryBootstrap|ControllerBootstrap|ShakerBootstrap)$' .
+          "$RUNNER_TEMP/bifrost" --qualify --impls shen-jit,shen-scheme,shen-wasm --heavy --only yggdrasil-shake-parity > parity.txt
+          grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS +PASS$' parity.txt
+          "$RUNNER_TEMP/bifrost" --impls shen-jit,shen-wasm --only recursion-fib-file,string-concat,source-form-before-macros > transport.txt
+          test "$(grep -Ec '^(recursion-fib-file|string-concat|source-form-before-macros) +PASS +PASS +PASS$' transport.txt)" = 3
+
+  native-image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+      - name: Prepare pinned ports and the dynamic JIT runtime
+        run: |
+          set -euo pipefail
+          field() { awk -F '"' -v key="$1" '$1 == key " = " { print $2 }' compose/tool.lock; }
+          fetch() {
+            local name="$1" version="$2" file="$3" pin="$4"
+            curl -fsSL --max-time 90 --retry 2 "https://github.com/tizoc/$name/releases/download/v$version/$file.tar.gz" -o "$RUNNER_TEMP/$file.tar.gz"
+            echo "$pin  $RUNNER_TEMP/$file.tar.gz" | sha256sum -c -
+            tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/$file.tar.gz"
+          }
+          jit=$(field jit_version)
+          compose=$(field version)
+          fetch shen-jit "$jit" "shen-jit-$jit-linux-x86_64" "$(field jit_linux_x86_64_sha256)"
+          fetch shen-compose "$compose" "shen-compose-$compose-linux-x86_64-static" "$(field linux_x86_64_static_sha256)"
+          echo "COMPOSE=$RUNNER_TEMP/shen-compose-$compose-linux-x86_64-static/shen-compose" >>"$GITHUB_ENV"
+          echo "BIFROST_SHEN_JIT=$RUNNER_TEMP/shen-jit-$jit-linux-x86_64/shen-jit" >>"$GITHUB_ENV"
+          if ! dpkg-query -W -f='${Status}' uuid-dev 2>/dev/null | grep -qx 'install ok installed' || ! command -v luajit >/dev/null; then
+            sources=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            sudo apt-get "${sources[@]}" update -qq
+            sudo apt-get "${sources[@]}" install -y uuid-dev luajit
+          fi
+          lua="$RUNNER_TEMP/lua"
+          git init -q "$lua"
+          git -C "$lua" fetch --depth 1 https://github.com/pyrex41/shen-lua.git "$(jq -er '.["shen-lua"].install.ref' adapters.json)"
+          git -C "$lua" checkout --detach FETCH_HEAD
+          echo "BIFROST_SHEN_LUA=$lua/bin/shen" >>"$GITHUB_ENV"
+          src="$RUNNER_TEMP/scheme"
+          git init -q "$src"
+          git -C "$src" fetch --depth 1 https://github.com/pyrex41/shen-scheme.git "$(jq -r '.["shen-scheme"].install.ref' adapters.json)"
+          git -C "$src" checkout --detach FETCH_HEAD
+          make -C "$src" fetch-kernel
+          make -C "$src" fetch-prebuilt
+          make -C "$src" precompile-with-prebuilt
+          test -s "$src/shen-scheme.scm"
+          make -C "$src" chez_kernel
+          make -C "$src" -j2 all
+          echo "BIFROST_SHEN_SCHEME=$src/_build/bin/shen-scheme" >>"$GITHUB_ENV"
+      - name: Check all two-port verdicts, missing coverage and composed mutation
+        run: image/verify.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise both Shen images and reject a scoped user-code mutation
+        run: |
+          set -euo pipefail
+          export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          git init -q "$BIFROST_YGGDRASIL_DIR"
+          git -C "$BIFROST_YGGDRASIL_DIR" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          git -C "$BIFROST_YGGDRASIL_DIR" checkout --detach FETCH_HEAD
+          wasm="$RUNNER_TEMP/wasm"
+          image/prepare-wasm.sh "$BIFROST_YGGDRASIL_DIR" "$wasm"
+          export PATH="$wasm/node_modules/.bin:$PATH"
+          export BIFROST_SHEN_WASM="$wasm/scripts/shen-wasm-cli.mjs"
+          export BIFROST_SHEN_GO="$RUNNER_TEMP/shen-go"
+          go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
+          curl -fsSL --max-time 90 --retry 2 https://github.com/tizoc/shen-scheme/releases/download/v0.51/shen-scheme-v0.51-linux-x64-bin.tar.gz -o "$RUNNER_TEMP/kernel-compiler.tgz"
+          echo "0edcdbd6ab05f06ba2a7d27b6353503933a7e5a8b34b920d9764b641bcd48c65  $RUNNER_TEMP/kernel-compiler.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/kernel-compiler"
+          tar -xzf "$RUNNER_TEMP/kernel-compiler.tgz" --strip-components=1 -C "$RUNNER_TEMP/kernel-compiler"
+          export BIFROST_KERNEL_COMPILER="$RUNNER_TEMP/kernel-compiler/bin/shen-scheme"
+          image/verify-parity.sh
+          sh image/verify-builder.sh

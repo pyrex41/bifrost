@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Resolve the process adapter from the trusted installation directory.
+caller=$PWD
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp -R programs "$work/"
+./bifrost-image "$work" "$caller" "$PWD/bifrost" "$@"

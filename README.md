@@ -17,6 +17,25 @@ Maintained adapters default to ShenOSKernel 43.7 and keep 43.4:
 [kernels](docs/kernels.md), [Shen/JIT](docs/shen-jit.md) and
 [matrix gaps](docs/matrix.md#known-port-gaps).
 
+## Require a complete comparison
+
+Use `--qualify` when every selected host must participate in every selected
+case. For example, with JIT and Scheme installed on the same kernel, run
+
+```sh
+bifrost --qualify --impls shen-jit,shen-scheme --only int-mul
+bifrost --qualify --impls shen-jit,shen-scheme --heavy --only yggdrasil-shake-parity
+```
+
+Select cases for the kernel under test. A skipped or missing cell, an
+unavailable requested launcher, repeated selection, missing case or fewer
+than two distinct ports fails qualification. Each process must finish
+successfully, even when it prints the expected answer before exiting.
+Use `--only` for case names. Documented divergences stay
+visible. For the heavy comparison the launcher repeats each export and
+checks both manifests and user KLambda. The regular matrix remains useful
+for exploratory runs with partial coverage.
+
 ## Install
 
 ```bash
@@ -165,3 +184,43 @@ See [skills/README.md](skills/README.md).
 chosen by the stage-1 host's kernel.
 
 License: Apache-2.0.
+
+## Shen release bundles
+
+Only a v-prefixed tag can publish. A manual run on a branch exercises
+qualification without publishing. The release workflow requires the six
+standard archive smoke tests and all four POSIX builds. It stages the
+Linux and macOS Shen bundles on x86-64 and arm64 as additional assets,
+preserving the standard archive names.
+For releases containing these assets, download all four `bifrost-posix-*.tar.gz`
+files and `posix-checksums.txt` to the same directory. Run
+`shasum -a 256 -c posix-checksums.txt`, extract the archive for your
+platform and run `./bifrost-single`. You can copy this Go-free executable
+alone and rename it to `bifrost`. The release build needs writable temporary storage.
+For the original directory launcher, keep the files together and run
+`./bifrost`. See [POSIX packaging](docs/posix-bundles.md).
+The standard archives use the separate `checksums.txt` file.
+
+### Windows Shen package
+
+Choose `bifrost-shen-windows-x86_64.zip` or `bifrost-shen-windows-arm64.zip`
+and verify it against `windows-checksums.txt`.
+Copy `bifrost-single.exe` alone and run `.\bifrost-single.exe --list`.
+You can rename it to `bifrost.exe`. The executable includes the Shen/JIT
+runtime and requires no Go, PowerShell script or separate DLL installation.
+On Windows 11 Arm the arm64 package runs natively. The x64 package
+also runs under emulation. For the Arm build, CI compiles Shen/JIT 0.16
+from the verified source archive using [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw/releases/tag/20261215)
+and uses the x64 composer at build time. The package check verifies the
+PE machine type for the runtime, both executables and both DLLs.
+
+The standalone launcher requires a writable temporary directory that
+allows executable images and DLLs. It writes a worker, adapters and
+arguments there, waits for the worker to finish and removes them. Abrupt
+termination or a locked file can leave a `shen-win-*` directory containing
+command arguments. Keep the licenses when redistributing. For the directory
+version extract the entire ZIP and run `.\bifrost.ps1 --list`.
+
+The Windows qualification job compares two clean builds and tests the
+extracted ZIP from a separate Unicode working directory on each supported runner.
+Tagged releases require this job alongside the standard and POSIX checks.

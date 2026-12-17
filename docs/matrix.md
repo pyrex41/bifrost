@@ -122,8 +122,14 @@ that variable), and leading/trailing/repeated blank lines.
 
 ## `--shake` (deploy path)
 
-Runs each **script-mode** program through Yggdrasil: shake once, build a
-stand-alone artifact per target, run, diff. Missing toolchains SKIP.
+This compatibility mode needs a builder-capable Yggdrasil such as v0.5.2.
+The current stage-one CLI supports shake and omits the run subcommand.
+Both controllers invoke run for each selected script and compare the
+normalized artifact output. A missing toolchain can skip a target.
+Fewer than two participating targets now fail the comparison, including
+an unavailable builder. Use `bifrost build --run` for a single target.
+The separate `--heavy --only yggdrasil-shake-parity` check uses the
+current shaker and compares exported files.
 
 Artifacts map: lisp→`shen-cl`, lua→`shen-lua`, go→`shen-go`, joy→`shen-joy`,
 erlang→`shen-erl`, rust→`shen-rust`, js→`ShenScript`, julia→`shen-julia`,

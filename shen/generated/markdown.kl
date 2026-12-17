@@ -1,0 +1,22 @@
+(defun bf.fence (V6909) (cond ((= "" V6909) ()) ((element? (string->n V6909) (cons 96 (cons 126 ()))) (bf.run-length V6909 (pos V6909 0) 0)) (true ())))
+
+(defun bf.run-length (V6910 V6911 V6912) (cond ((= "" V6910) (cons V6911 (cons V6912 (cons "" ())))) ((= (pos V6910 0) V6911) (bf.run-length (tlstr V6910) V6911 (+ V6912 1))) (true (cons V6911 (cons V6912 (cons V6910 ()))))))
+
+(defun bf.language (V6913) (cond ((= "" V6913) false) ((bf.space (pos V6913 0)) (bf.language (tlstr V6913))) (true (bf.match-shen V6913 (cons (cons "s" (cons "S" ())) (cons (cons "h" (cons "H" ())) (cons (cons "e" (cons "E" ())) (cons (cons "n" (cons "N" ())) ()))))))))
+
+(defun bf.match-shen (V6916 V6917) (cond ((and (= "" V6916) (= () V6917)) true) ((= () V6917) (bf.space (pos V6916 0))) ((= "" V6916) false) ((cons? V6917) (and (element? (pos V6916 0) (hd V6917)) (bf.match-shen (tlstr V6916) (tl V6917)))) (true (simple-error "partial function bf.match-shen"))))
+
+(defun bf.blocks (V6918) (bf.outside V6918 1 "" ()))
+
+(defun bf.outside (V6927 V6928 V6929 V6930) (cond ((= () V6927) (cons 0 (cons (reverse V6930) ()))) ((and (cons? V6927) (and (cons? (hd V6927)) (and (cons? (tl (hd V6927))) (and (= "" (hd (tl (hd V6927)))) (= () (tl (tl (hd V6927)))))))) (bf.outside (tl V6927) (+ V6928 1) V6929 V6930)) ((and (cons? V6927) (and (cons? (hd V6927)) (and (cons? (tl (hd V6927))) (= () (tl (tl (hd V6927))))))) (bf.open-fence (bf.fence (hd (tl (hd V6927)))) (hd (tl (hd V6927))) (tl V6927) V6928 V6929 V6930)) (true (simple-error "partial function bf.outside"))))
+
+(defun bf.open-fence (V6936 V6937 V6938 V6939 V6940 V6941) (cond ((and (cons? V6936) (and (cons? (tl V6936)) (and (cons? (tl (tl V6936))) (and (= () (tl (tl (tl V6936)))) (>= (hd (tl V6936)) 3))))) (bf.inside V6938 (+ V6939 1) (hd V6936) (hd (tl V6936)) V6939 (bf.language (hd (tl (tl V6936)))) V6940 V6941 ())) (true (bf.outside V6938 (+ V6939 1) V6937 V6941))))
+
+(defun bf.closes (V6949 V6950 V6951) (cond ((and (cons? V6949) (and (cons? (tl V6949)) (and (cons? (tl (tl V6949))) (and (= "" (hd (tl (tl V6949)))) (and (= () (tl (tl (tl V6949)))) (= (hd V6949) V6950)))))) (>= (hd (tl V6949)) V6951)) (true false)))
+
+(defun bf.block-mode (V6954) (cond ((= "<!-- skip -->" V6954) "skip") ((= "<!-- reject -->" V6954) "reject") (true "accept")))
+
+(defun bf.inside (V6972 V6973 V6974 V6975 V6976 V6977 V6978 V6979 V6980) (cond ((= () V6972) (cons V6976 (cons () ()))) ((and (cons? V6972) (and (cons? (hd V6972)) (and (cons? (tl (hd V6972))) (and (= () (tl (tl (hd V6972)))) (bf.closes (bf.fence (hd (tl (hd V6972)))) V6974 V6975))))) (let W6981 (if (= V6980 ()) (n->string 10) (bf.concat (reverse V6980))) (let W6982 (cons V6976 (cons (bf.block-mode V6978) (cons (= V6978 "<!-- fresh -->") (cons (= V6978 "<!-- untyped -->") (cons W6981 ()))))) (bf.outside (tl V6972) (+ V6973 1) "" (if V6977 (cons W6982 V6979) V6979))))) ((and (cons? V6972) (and (cons? (hd V6972)) (and (cons? (tl (hd V6972))) (= () (tl (tl (hd V6972))))))) (bf.inside (tl V6972) (+ V6973 1) V6974 V6975 V6976 V6977 V6978 V6979 (if V6977 (cons (n->string 10) (cons (hd (hd V6972)) V6980)) V6980))) (true (simple-error "partial function bf.inside"))))
+
+(defun bf.programs (V6989 V6990) (cond ((= () V6989) ()) ((and (cons? V6989) (and (cons? (hd V6989)) (and (cons? (tl (hd V6989))) (= "skip" (hd (tl (hd V6989))))))) (bf.programs (tl V6989) V6990)) ((cons? V6989) (let W6991 (hd (tl (hd V6989))) (let W6992 (if (hd (tl (tl (hd V6989)))) () V6990) (let W6993 (if (= W6991 "accept") (cons (hd V6989) W6992) W6992) (cons (reverse (cons (hd V6989) W6992)) (bf.programs (tl V6989) W6993)))))) (true (simple-error "partial function bf.programs"))))
+

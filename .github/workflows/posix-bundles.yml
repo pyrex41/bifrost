@@ -1,0 +1,119 @@
+name: POSIX bundles
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            target: linux-x86_64
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+          - runner: macos-15
+            target: macos-arm64
+          - runner: macos-15-intel
+            target: macos-x86_64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify pinned build inputs
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          sh scripts/posix-tools.sh "$RUNNER_TEMP/tools" "$TARGET"
+          echo "BIFROST_SHEN_JIT=$RUNNER_TEMP/tools/jit/shen-jit" >>"$GITHUB_ENV"
+          echo "SHEN_JIT_SOURCE=$RUNNER_TEMP/tools/jit-source.tar.gz" >>"$GITHUB_ENV"
+          echo "COMPOSE=$RUNNER_TEMP/tools/compose/shen-compose" >>"$GITHUB_ENV"
+      - name: Compare independent builds and exercise extracted archive
+        run: |
+          git init -q "$RUNNER_TEMP/shaker"
+          git -C "$RUNNER_TEMP/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          git -C "$RUNNER_TEMP/shaker" checkout --detach FETCH_HEAD
+          export YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          scripts/build-posix-bundle.sh "$RUNNER_TEMP/bundle"
+          ln -s "$(dirname "$BIFROST_SHEN_JIT")" "$RUNNER_TEMP/relocated jit"
+          mkdir "$RUNNER_TEMP/longer temporary output path"
+          TMPDIR="$RUNNER_TEMP/longer temporary output path" BIFROST_SHEN_JIT="$RUNNER_TEMP/relocated jit/shen-jit" scripts/build-posix-bundle.sh "$RUNNER_TEMP/repeat"
+          unlink "$RUNNER_TEMP/relocated jit"
+          cmp "$RUNNER_TEMP/bundle/"*.tar.gz "$RUNNER_TEMP/repeat/"*.tar.gz
+          scripts/verify-posix-bundle.sh "$RUNNER_TEMP/bundle/"*.tar.gz
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: Run the extracted Shen controller against two ports
+        run: |
+          set -euo pipefail
+          export BIFROST_SHEN_GO="$RUNNER_TEMP/go-port"
+          go build -o "$BIFROST_SHEN_GO" github.com/pyrex41/shen-go/cmd/shen
+          cd "$RUNNER_TEMP"
+          tar -xzf bundle/*.tar.gz
+          ./bifrost-posix-*/bifrost --qualify --impls shen-jit,shen-go --only int-mul,recursion-fib-file,bigint-2pow53-plus-1 >matrix
+          grep -E '^int-mul +PASS +PASS +PASS$' matrix
+          grep -E '^recursion-fib-file +PASS +PASS +PASS$' matrix
+          grep -E '^bigint-2pow53-plus-1 +DVRG +DVRG +DIVERGE$' matrix
+          if ./bifrost-posix-*/bifrost --qualify --impls shen-jit --only int-mul; then exit 1; fi
+          YGGDRASIL_HOST="$BIFROST_SHEN_JIT" shaker/scripts/build-posix-bundle.sh ygg-bundle
+          tar -xzf ygg-bundle/*.tar.gz
+          mkdir pair
+          cp bifrost-posix-*/bifrost-single pair/bifrost
+          cp yggdrasil-posix-*/yggdrasil-single pair/yggdrasil
+          mkdir tool-check
+          sh "$GITHUB_WORKSPACE/image/verify-tools.sh" "$(pwd -P)/pair/bifrost" "$(pwd -P)/tool-check"
+          cd pair
+          ./bifrost --qualify --impls shen-jit,shen-go --only int-mul,recursion-fib-file,bigint-2pow53-plus-1 >single
+          cmp ../matrix single
+          export BIFROST_YGGDRASIL_BIN="$PWD/yggdrasil"
+          ./bifrost --qualify --impls shen-jit,shen-go --heavy --only yggdrasil-shake-parity >parity
+          grep -E '^yggdrasil-shake-parity +PASS +PASS +PASS$' parity
+          if BIFROST_YGGDRASIL_DIR="$PWD/missing" ./bifrost --qualify --impls shen-jit,shen-go --heavy --only yggdrasil-shake-parity; then exit 1; fi
+      - name: Independently execute both emitted kernels and applications in Swift
+        if: matrix.target == 'macos-arm64'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          export YGGDRASIL_HOST="$BIFROST_SHEN_JIT"
+          "$RUNNER_TEMP/shaker/scripts/build-image.sh" "$RUNNER_TEMP/ygg-image"
+          port="$RUNNER_TEMP/swift-port"
+          git init -q "$port"
+          git -C "$port" fetch --depth 1 https://github.com/pyrex41/shen-swift.git 216346c9ae08e6bd3678dbeb3a6ba8db33e72c1c
+          git -C "$port" checkout --detach FETCH_HEAD
+          swift build --package-path "$port" -c release --product shen-swift
+          export BIFROST_SHEN_SWIFT="$(swift build --package-path "$port" -c release --show-bin-path)/shen-swift"
+          export BIFROST_YGGDRASIL_DIR="$RUNNER_TEMP/shaker"
+          export BIFROST_YGGDRASIL_IMAGE="$RUNNER_TEMP/ygg-image"
+          qualification/replay-swift.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bifrost-posix-${{ matrix.target }}
+          path: ${{ runner.temp }}/bundle/
+          if-no-files-found: error
+
+  stage:
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bifrost-posix-*
+          path: ${{ runner.temp }}/qualified
+      - name: Exercise release staging and reject a modified bundle
+        run: |
+          set -eu
+          sh scripts/stage-posix.sh "$RUNNER_TEMP/qualified"
+          (cd .release-posix && sha256sum -c posix-checksums.txt)
+          mv .release-posix "$RUNNER_TEMP/verified"
+          mv "$RUNNER_TEMP/qualified/bifrost-posix-linux-arm64" "$RUNNER_TEMP/held"
+          if sh scripts/stage-posix.sh "$RUNNER_TEMP/qualified"; then exit 1; fi
+          mv "$RUNNER_TEMP/held" "$RUNNER_TEMP/qualified/bifrost-posix-linux-arm64"
+          printf 'tamper' >>"$RUNNER_TEMP/qualified/bifrost-posix-linux-x86_64/bifrost-posix-linux-x86_64.tar.gz"
+          if sh scripts/stage-posix.sh "$RUNNER_TEMP/qualified"; then exit 1; fi

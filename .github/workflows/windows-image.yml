@@ -1,0 +1,196 @@
+name: Windows Shen image
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x86_64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build native Windows application and upstream DLLs
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools=$(cygpath -u "$RUNNER_TEMP")/windows-tools
+          mkdir "$tools"
+          git init -q "$tools/shaker"
+          git -C "$tools/shaker" fetch --depth 1 https://github.com/pyrex41/yggdrasil.git "$(cat shen/yggdrasil.rev)"
+          mkdir "$tools/packer"
+          git -C "$tools/shaker" archive FETCH_HEAD pack scripts/pack-image.sh tests/fib.shen | tar -xf - -C "$tools/packer"
+          arch=${{ matrix.arch }}
+          helpers="$tools/packer/pack/windows"
+          source "$helpers/tools.sh"
+          for run in first repeat; do
+            BIFROST_SHEN_JIT="$jit" sh image/build.sh "$tools/$run" --closed --pack "$tools/packer"
+            for adapter in fs process; do
+              mv "$tools/$run/shen-$adapter.so" "$tools/$run/shen-$adapter.dll"
+            done
+          done
+          cd "$tools"
+          diff -r first repeat
+          mkdir release
+          python "$helpers/zip.py" bifrost "$arch" "$jit"
+          (cd release && sha256sum -b *.zip >windows-checksums.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bifrost-shen-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/windows-tools/release/
+          if-no-files-found: error
+
+  qualify:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: windows-2022, arch: x86_64}
+          - {runner: windows-11-arm, arch: x86_64}
+          - {runner: windows-11-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: bifrost-shen-windows-${{ matrix.arch }}
+          path: ${{ runner.temp }}/release
+      - name: Verify the package and independent test host
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location "$env:RUNNER_TEMP/release"
+          $zip = 'bifrost-shen-windows-${{ matrix.arch }}.zip'
+          if ((Get-FileHash $zip).Hash -ne (Get-Content windows-checksums.txt).Split(' ')[0]) { throw 'archive checksum' }
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/application with spaces"
+          $lock = Get-Content "$env:GITHUB_WORKSPACE/compose/tool.lock"
+          $version = ($lock -match '^jit_version = ')[0].Split('"')[1]
+          $hash = ($lock -match '^jit_windows_x86_64_sha256 = ')[0].Split('"')[1]
+          $name = "shen-jit-$version-windows-x86_64"
+          curl.exe -fsSL --retry 2 --max-time 90 "https://github.com/tizoc/shen-jit/releases/download/v$version/$name.zip" -o jit.zip
+          if ($LASTEXITCODE -or (Get-FileHash jit.zip).Hash -ne $hash) { throw 'test host checksum' }
+          Expand-Archive jit.zip .
+          "TEST_JIT=$PWD/$name/shen-jit.exe" >>$env:GITHUB_ENV
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+      - name: Build a second comparison subject from go.mod
+        shell: pwsh
+        run: |
+          go build -mod=readonly -o "$env:RUNNER_TEMP/go-port.exe" github.com/pyrex41/shen-go/cmd/shen
+      - name: Exercise the extracted image outside the checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'application with spaces'
+          foreach ($file in 'bifrost.ps1','bifrost-image.exe','shen-fs.dll','shen-process.dll','LICENSE') {
+            if (!(Test-Path "$root/$file" -PathType Leaf)) { throw $file }
+          }
+          $null = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP/caller café"
+          Set-Location "$env:RUNNER_TEMP/caller café"
+          $env:BIFROST_SHEN_JIT = $env:TEST_JIT
+          $env:BIFROST_SHEN_GO = "$env:RUNNER_TEMP/go-port.exe"
+          & "$root/bifrost.ps1" --qualify --impls 'shen-jit,shen-go' --only 'int-mul,recursion-fib-file,bigint-2pow53-plus-1' >matrix
+          if ($LASTEXITCODE -ne 0) { throw 'qualification failed' }
+          Get-Content matrix
+          foreach ($case in 'int-mul','recursion-fib-file') {
+            if (!(Select-String -Path matrix -Pattern "^$case +PASS +PASS +PASS$")) { throw $case }
+          }
+          if (!(Select-String -Path matrix -Pattern '^bigint-2pow53-plus-1 +DVRG +DVRG +DIVERGE$')) { throw 'missing divergence' }
+          & "$root/bifrost.ps1" --qualify --impls shen-jit --only int-mul 2>single
+          if ($LASTEXITCODE -eq 0) { throw 'one port accepted' }
+          $bin = Join-Path $PWD 'renamed tool.exe'
+          Copy-Item "$root/bifrost-single.exe" $bin
+          $temp = Join-Path $PWD 'temporary café'
+          $null = New-Item -ItemType Directory -Path $temp
+          $env:TEMP = $env:TMP = $temp
+          & $bin --qualify --impls 'shen-jit,shen-go' --only 'int-mul,recursion-fib-file,bigint-2pow53-plus-1' >packed
+          if ($LASTEXITCODE) { Get-Content packed; throw "standalone exit $LASTEXITCODE" }
+          # The ps1 host writes CRLF via PowerShell. Native stdout may use LF.
+          if (((Get-Content packed) -join "`n") -cne ((Get-Content matrix) -join "`n")) {
+            Get-Content packed
+            throw 'standalone matrix'
+          }
+          $env:PATH = ''
+          & $bin skills list >skills
+          if ($LASTEXITCODE -or !(Select-String -Path skills -Pattern 'shen-review')) { throw 'skills missing' }
+          & $bin eval 2>bad
+          if ($LASTEXITCODE -ne 2) { throw 'usage status lost' }
+          foreach ($entry in $bin,"$root/bifrost.ps1") {
+            $env:APPDATA = Join-Path $PWD 'roaming 月'
+            $env:USERPROFILE = Join-Path $PWD 'profile café'
+            $env:XDG_CONFIG_HOME = Join-Path $PWD 'wrong'
+            & $entry use shen-jit
+            if ($LASTEXITCODE -or (Get-Content "$env:APPDATA/bifrost/impl") -cne 'shen-jit') { throw 'roaming pin' }
+            Remove-Item "$env:APPDATA/bifrost/impl"
+            Remove-Item Env:APPDATA
+            & $entry use shen-go
+            $fallback = "$env:USERPROFILE/AppData/Roaming/bifrost/impl"
+            if ($LASTEXITCODE -or (Get-Content $fallback) -cne 'shen-go') { throw 'fallback pin' }
+            Remove-Item $fallback
+            if (Test-Path "$PWD/wrong") { throw 'XDG must not override Windows profile' }
+          }
+          if (Get-ChildItem -Force $temp) { throw 'standalone temporary files remain' }
+          exit 0
+      - name: Check native LuaRocks fallback and win32 overrides
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'application with spaces'
+          Set-Location "$env:RUNNER_TEMP/caller café"
+          @'
+          package main
+          import ("fmt"; "os")
+          func main() {
+            f, err := os.OpenFile("fixture.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+            if err == nil { fmt.Fprintln(f, os.Args[2]); f.Close() }
+            switch os.Args[2] {
+            case "(port)": fmt.Println(os.Getenv("FIXTURE_PORT"))
+            case "(version)": fmt.Println(os.Getenv("FIXTURE_VERSION"))
+            default: fmt.Println(42)
+            }
+          }
+          '@ | Set-Content -Encoding utf8NoBOM fixture.go
+          go build -o shen.exe fixture.go
+          if ($LASTEXITCODE) { throw 'build fixture' }
+          '{"shen-lua":{"kernel":"0","os_overrides":{"win32":{"kernel":"43.7"}},"eval":["{bin}","-e","{expr}"]}}' | Set-Content -Encoding utf8NoBOM adapters.json
+          $env:PATH = "$PWD;$env:PATH"
+          $env:FIXTURE_PORT = 'shen-lua'
+          $env:FIXTURE_VERSION = '43.7'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' >answer
+          if ($LASTEXITCODE -ne 0 -or (Get-Content answer -Raw).Trim() -ne '42') {
+            if (Test-Path fixture.log) { Get-Content fixture.log }
+            & "$root/bifrost.ps1" impls
+            throw 'failed native lookup'
+          }
+          & "$root/bifrost-single.exe" eval --impl shen-lua -e '(+ 40 2)' >answer
+          if ($LASTEXITCODE -or (Get-Content answer -Raw).Trim() -ne '42') { throw 'standalone Unicode lookup' }
+          $env:FIXTURE_PORT = 'shen-go'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
+          if ($LASTEXITCODE -eq 0) { throw 'wrong port accepted' }
+          $env:FIXTURE_PORT = 'shen-lua'
+          $env:FIXTURE_VERSION = '42'
+          & "$root/bifrost.ps1" eval --impl shen-lua -e '(+ 40 2)' 2>wrong
+          if ($LASTEXITCODE -eq 0) { throw 'wrong kernel accepted' }
+          exit 0
+
+  stage:
+    needs: qualify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bifrost-shen-windows-*
+          path: ${{ runner.temp }}/qualified
+      - run: sh scripts/stage-windows.sh "$RUNNER_TEMP/qualified"

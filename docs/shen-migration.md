@@ -2,7 +2,46 @@
 
 Proposal • 2026-12-15 • Bifrost cc1a376 • Yggdrasil f05ae38
 
-## Decision
+## Implementation status
+
+The original proposal and estimates below describe the baseline. The
+[implementation ledger](shen-progress.md), [qualification procedures](../qualification/README.md)
+and [saved-image guide](../image/README.md) track the implementation.
+The default and Go-free distributions have separate acceptance criteria.
+
+* Both repositories can regenerate release KLambda with a source-built
+  Yggdrasil seed, Shen/JIT 0.16 and shen-compose 0.4.0. Reuse a prepared
+  seed offline. Bifrost pins the exact source revision in shen/yggdrasil.rev.
+* Yggdrasil composes in-memory compilation for the built-in and external
+  workers. Its saved image adds a frozen kernel and call graph. The
+  original disk compiler remains independently selectable in tests.
+* The shared Shen controller owns matrix judgments, lexical comparison,
+  report construction, export commands and qualification rules. Bifrost
+  composes separate trace and fault fixtures. The fault check changes
+  the user code while keeping the kernel and both manifests unchanged.
+* The joint tests export both applications with full and sliced kernels,
+  then replay the exports in fresh VMs. Matching the manifest alone cannot
+  qualify a build. Use --qualify for required host and case coverage.
+* Bifrost specializes Yggdrasil's parser with shen-compose. Shared Shen
+  handles the former Go flag sets, installer decisions, Nix arguments and
+  skill publication, including rollback.
+  The [regeneration steps](shen-progress.md#shared-options-and-skill-publication)
+  cover both generated Shen and KLambda.
+* The default release still uses Go for the VM, process boundary and
+  substantial orchestration. A Go-free POSIX directory bundle includes
+  native process and filesystem support. Its tested platform set is
+  smaller than that of the default binary. Keep the default packaging
+  until equivalent installation, platform coverage and performance are
+  demonstrated.
+
+### Remaining work
+
+Move remaining policy out of the default launchers, reduce startup memory,
+and qualify installation and release behavior on each supported platform.
+Keep the host precision disagreement visible. A green integration run on
+selected cases cannot establish agreement across the full corpus.
+
+## Original decision
 
 Make Shen responsible for every decision that can be tested by replaying data. Keep process supervision and OS integration behind a small host interface. Use [shen-compose v0.4.0](https://github.com/tizoc/shen-compose/releases/tag/v0.4.0) at build time wherever one source needs multiple variants. Keep ordinary definitions in ordinary Shen files. A change common to every variant belongs in the base.
 

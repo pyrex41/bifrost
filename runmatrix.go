@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 type caseFile struct {
@@ -61,48 +62,55 @@ func casesFromDir(fsys fs.FS) ([]aCase, error) {
 	return out, nil
 }
 
-// materializeEmbedded copies an embedded dir to a temp dir, returning its path.
-func materializeEmbedded(efs fs.FS, dir string) (string, error) {
-	root, err := os.MkdirTemp("", "bifrost_"+dir+"_")
-	if err != nil {
-		return "", err
+// Keep full records in Go while Shen selects their indices.
+func selectCases(raw []aCase, heavy bool, only []string) []aCase {
+	rows := kl.Nil
+	for i := len(raw) - 1; i >= 0; i-- {
+		c := raw[i]
+		rows = kl.Cons(listObjects([]kl.Obj{kl.MakeNumber(float64(i)), kl.MakeString(c.Name), controllerBool(c.Heavy)}), rows)
 	}
-	sub := mustSub(efs, dir)
-	err = fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return os.MkdirAll(filepath.Join(root, p), 0o755)
-		}
-		b, err := fs.ReadFile(sub, p)
-		if err != nil {
-			return err
-		}
-		return os.WriteFile(filepath.Join(root, p), b, 0o644)
-	})
-	if err != nil {
-		return "", err
+	var selected []aCase
+	for _, index := range kl.ListToSlice(shenCall("bf.select-cases", rows, controllerBool(heavy), shenStrings(only), kl.Nil)) {
+		selected = append(selected, raw[int(kl.GetNumber(index))])
 	}
-	return root, nil
+	return selected
 }
 
-// executeCases runs every case across the available impls.
-func executeCases(cases []aCase, available map[string]Impl, s suite, programsDir string, shake bool) map[string]caseResult {
+func executeCases(cases []aCase, available map[string]Impl, s suite, programsDir string, shake, qualify bool) map[string]caseResult {
 	out := map[string]caseResult{}
 	for _, c := range cases {
 		fmt.Fprintf(os.Stderr, "running %-28s ... ", c.Name)
 		t0 := time.Now()
 		var res caseResult
-		switch {
-		case c.Mode == "special-hush":
+		switch kl.GetSymbol(shenCall("bf.executor", kl.MakeString(c.Mode), kl.MakeString(c.Expect), controllerBool(shake))) {
+		case "hush":
 			res = runHushDivergence(c, available)
-		case c.Expect == "yggdrasil-parity":
-			res = runYggdrasilParity(c, available)
-		case shake && c.Mode == "script":
+		case "parity":
+			res = runYggdrasilParity(c, available, qualify)
+		case "shake":
 			res = runShakeCase(c, available, s, programsDir)
 		default:
 			res = evaluateCase(c, available, s, programsDir, timeoutHeavy)
+		}
+		if qualify {
+			names := sortedKeys(available)
+			// A golden value can be printed before a crash. Preserve the
+			// normal matrix's historical treatment of negative examples.
+			for _, name := range names {
+				r := res.PerImpl[name]
+				if r == nil || r.Status == "SKIP" {
+					continue
+				}
+				issue := kl.GetString(shenCall("bf.process-error", kl.MakeNumber(float64(r.Rc)), controllerBool(r.Timeout), controllerBool(r.Truncated)))
+				if issue != "" {
+					r.Status = "FAIL"
+					res.Verdict = "FAIL"
+					res.Detail += fmt.Sprintf(" %s: %s", name, issue)
+				}
+			}
+			statuses := resultCells(res, names)
+			row := stringList(shenCall("bf.coverage-verdict", kl.MakeString(res.Verdict), shenStrings(statuses), kl.MakeString(res.Detail)))
+			res.Verdict, res.Detail = row[0], row[1]
 		}
 		out[c.Name] = res
 		fmt.Fprintf(os.Stderr, "%s (%.1fs)\n", res.Verdict, time.Since(t0).Seconds())
@@ -118,125 +126,70 @@ func skipNote(available map[string]Impl, detail string) caseResult {
 	return caseResult{PerImpl: results, Verdict: "PASS", Detail: "SKIPPED: " + detail}
 }
 
-var sym = map[string]string{"PASS": "PASS", "FAIL": "FAIL", "DIVERGE": "DVRG", "SKIP": "----"}
+func textWidth(s string) kl.Obj { return kl.MakeNumber(float64(len(s))) }
 
-func printMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) int {
-	impls := orderedNames(available)
-	namew := len("case")
-	for _, c := range cases {
-		if len(c.Name) > namew {
-			namew = len(c.Name)
+func resultCells(result caseResult, names []string) []string {
+	cells := make([]string, len(names))
+	for i, n := range names {
+		if r := result.PerImpl[n]; r != nil {
+			cells[i] = r.Status
 		}
 	}
-	namew += 2
-	colw := 10
-	for _, i := range impls {
-		if len(i)+1 > colw {
-			colw = len(i) + 1
-		}
-	}
-	pad := func(s string, w int) string {
-		if len(s) >= w {
-			return s
-		}
-		return s + strings.Repeat(" ", w-len(s))
-	}
-	fmt.Println("\n" + strings.Repeat("=", 78))
-	fmt.Println("BIFROST MATRIX  (impl x case)")
-	fmt.Println(strings.Repeat("=", 78))
-	header := pad("case", namew)
-	for _, i := range impls {
-		header += pad(i, colw)
-	}
-	header += "verdict"
-	fmt.Println(header)
-	fmt.Println(strings.Repeat("-", len(header)))
-	for _, c := range cases {
-		res := results[c.Name]
-		row := pad(c.Name, namew)
-		for _, i := range impls {
-			st := "SKIP"
-			if r, ok := res.PerImpl[i]; ok && r.Status != "" {
-				st = r.Status
-			}
-			row += pad(sym[st], colw)
-		}
-		row += res.Verdict
-		fmt.Println(row)
-	}
-	fmt.Println(strings.Repeat("-", len(header)))
-
-	if len(skipped) > 0 {
-		fmt.Println("\nSKIPPED IMPLEMENTATIONS (launcher not found; reported, not failed):")
-		for _, n := range sortedSkip(skipped) {
-			fmt.Printf("  - %s: %s\n", n, skipped[n])
-		}
-	}
-	var divs, fails []string
-	for _, c := range cases {
-		switch results[c.Name].Verdict {
-		case "DIVERGE":
-			divs = append(divs, c.Name)
-		case "FAIL":
-			fails = append(fails, c.Name)
-		}
-	}
-	if len(divs) > 0 {
-		fmt.Println("\nKNOWN DIVERGENCES (documented differences; do NOT fail the run):")
-		for _, n := range divs {
-			fmt.Printf("  * %s: %s\n", n, results[n].Detail)
-		}
-	}
-	if len(fails) > 0 {
-		fmt.Println("\nFAILURES:")
-		for _, n := range fails {
-			fmt.Printf("  ! %s: %s\n", n, results[n].Detail)
-		}
-	}
-	npass := 0
-	for _, c := range cases {
-		if results[c.Name].Verdict == "PASS" {
-			npass++
-		}
-	}
-	fmt.Printf("\nSUMMARY: %d pass, %d diverge (known), %d FAIL  across %d impls\n", npass, len(divs), len(fails), len(impls))
-	fmt.Println(strings.Repeat("=", 78))
-	return len(fails)
+	return cells
 }
 
-func sortedSkip(m map[string]string) []string {
-	var ks []string
-	for k := range m {
-		ks = append(ks, k)
+func renderMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) (int, []string) {
+	var names []string
+	var ports, rows, missing []kl.Obj
+	for _, name := range implOrder {
+		if _, ok := available[name]; ok {
+			names = append(names, name)
+			ports = append(ports, listObjects([]kl.Obj{kl.MakeString(name), textWidth(name)}))
+		}
 	}
-	sort.Strings(ks)
-	return ks
+	for _, c := range cases {
+		result := results[c.Name]
+		cells := resultCells(result, names)
+		rows = append(rows, listObjects([]kl.Obj{kl.MakeString(c.Name), textWidth(c.Name), kl.MakeString(result.Verdict), shenStrings(cells), kl.MakeString(result.Detail)}))
+	}
+	for _, name := range sortedKeys(skipped) {
+		missing = append(missing, shenStrings([]string{name, skipped[name]}))
+	}
+	table := kl.ListToSlice(shenCall("bf.table", listObjects(ports), listObjects(rows), listObjects(missing)))
+	return int(kl.GetNumber(table[0])), stringList(table[1])
+}
+
+func printMatrix(cases []aCase, results map[string]caseResult, available map[string]Impl, skipped map[string]string) int {
+	failures, lines := renderMatrix(cases, results, available, skipped)
+	fmt.Println(strings.Join(lines, "\n"))
+	return failures
 }
 
 // runMatrix is the default (no-subcommand) path: the differential test matrix.
 func runMatrix(args []string) int {
-	fs := newFlagSet("bifrost")
-	heavy := fs.Bool("heavy", false, "include heavy (yggdrasil) cases")
-	only := fs.String("only", "", "run only these cases (comma-separated)")
-	implsFlag := fs.String("impls", "", "comma-separated subset of impls to drive")
-	list := fs.Bool("list", false, "list impls + cases and exit")
-	jsonOut := fs.Bool("json", false, "emit machine-readable JSON")
-	suitePath := fs.String("suite", "", "run a project's bifrost.suite.json instead of the corpus")
-	shake := fs.Bool("shake", false, "diff standalone artifacts per target (deploy-path parity)")
-	if err := fs.Parse(args); err != nil {
+	options, positional, parsed := commandFlags("bifrost", args)
+	if !parsed {
 		return 2
 	}
+	qualify := options["qualify"] == "true"
+	heavy := options["heavy"] == "true"
+	only := options["only"]
+	implsFlag := options["impls"]
+	list := options["list"] == "true"
+	jsonOut := options["json"] == "true"
+	suitePath := options["suite"]
+	shake := options["shake"] == "true"
 
 	s := defaultSuite()
-	if *suitePath != "" {
+	if suitePath != "" {
 		var err error
-		s, err = buildSuiteFromManifest(*suitePath)
+		s, err = buildSuiteFromManifest(suitePath)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "bifrost:", err)
 			return 2
 		}
 	}
-	if *suitePath != "" {
+	if suitePath != "" {
 		if s.AdaptersPath != "" {
 			os.Setenv("BIFROST_ADAPTERS", s.AdaptersPath)
 		}
@@ -246,74 +199,87 @@ func runMatrix(args []string) int {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
+	var requested []string
 	var restrict map[string]bool
-	if *implsFlag != "" {
+	if implsFlag != "" {
 		restrict = map[string]bool{}
-		for _, n := range strings.Split(*implsFlag, ",") {
-			restrict[strings.TrimSpace(n)] = true
+		for _, n := range strings.Split(implsFlag, ",") {
+			name := strings.TrimSpace(n)
+			requested = append(requested, name)
+			restrict[name] = true
 		}
 	}
 	available, skipped := a.discover(restrict)
 
-	cases, err := s.loadCases(*heavy)
+	var selected []string
+	if only != "" {
+		for _, name := range strings.Split(only, ",") {
+			selected = append(selected, strings.TrimSpace(name))
+		}
+	}
+	cases, err := s.loadCases(heavy, selected)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	if *only != "" {
-		want := map[string]bool{}
-		for _, n := range strings.Split(*only, ",") {
-			want[strings.TrimSpace(n)] = true
+	if qualify {
+		if list || len(positional) != 0 {
+			fmt.Fprintln(os.Stderr, "bifrost: qualification requires a matrix run without positional arguments")
+			return 2
 		}
-		var filtered []aCase
+		var names []string
 		for _, c := range cases {
-			if want[c.Name] {
-				filtered = append(filtered, c)
-			}
+			names = append(names, c.Name)
 		}
-		cases = filtered
+		problem := kl.GetString(shenCall("bf.coverage", shenStrings(sortedKeys(available)), shenStrings(requested), shenStrings(selected), shenStrings(names)))
+		if problem == "" {
+			problem = checkHosts(available)
+		}
+		if problem != "" {
+			fmt.Fprintln(os.Stderr, "bifrost:", problem)
+			return 2
+		}
 	}
-
-	if *list {
-		if *suitePath != "" {
+	if list {
+		if suitePath != "" {
 			fmt.Printf("Suite: %s  (root %s)\n\n", s.Name, s.Root)
 		}
-		fmt.Println("Implementations:")
+		var ports, rows []kl.Obj
+		addPort := func(n, path string, ok bool) {
+			ports = append(ports, listObjects([]kl.Obj{kl.MakeString(n), textWidth(n), kl.MakeString(path), controllerBool(ok)}))
+		}
 		for _, n := range a.names() {
 			if im, ok := available[n]; ok {
-				fmt.Printf("  [available] %-12s %s\n", n, im.Bin)
+				addPort(n, im.Bin, true)
 			}
 		}
-		for _, n := range sortedSkip(skipped) {
-			fmt.Printf("  [skipped]   %-12s %s\n", n, skipped[n])
+		for _, n := range sortedKeys(skipped) {
+			addPort(n, skipped[n], false)
 		}
-		fmt.Printf("\nCases (%d):\n", len(cases))
 		for _, c := range cases {
-			tag := ""
-			if c.Heavy {
-				tag = " [heavy]"
-			}
-			fmt.Printf("  %-26s %-8s %s%s\n", c.Name, c.Mode, c.Expect, tag)
+			rows = append(rows, listObjects([]kl.Obj{kl.MakeString(c.Name), textWidth(c.Name), kl.MakeString(c.Mode), textWidth(c.Mode), kl.MakeString(c.Expect), controllerBool(c.Heavy)}))
 		}
+		fmt.Println(strings.Join(stringList(shenCall("bf.listing", listObjects(ports), listObjects(rows))), "\n"))
 		return 0
 	}
 
 	if len(available) == 0 {
 		fmt.Println("ERROR: no implementations available. Set env overrides or build them.")
-		for _, n := range sortedSkip(skipped) {
+		for _, n := range sortedKeys(skipped) {
 			fmt.Printf("  - %s: %s\n", n, skipped[n])
 		}
 		return 2
 	}
 
-	programsDir, err := s.programsDirFor()
+	cleanup, err := s.preparePrograms()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "bifrost:", err)
 		return 2
 	}
-	results := executeCases(cases, available, s, programsDir, *shake)
+	defer cleanup()
+	results := executeCases(cases, available, s, s.ProgramsDir, shake, qualify)
 
-	if *jsonOut {
+	if jsonOut {
 		printJSON(available, skipped, results)
 	}
 	nfail := printMatrix(cases, results, available, skipped)
@@ -334,7 +300,12 @@ func printJSON(available map[string]Impl, skipped map[string]string, results map
 		Impls   map[string]implJSON `json:"impls"`
 	}
 	blob := map[string]any{}
-	avail := orderedNames(available)
+	var avail []string
+	for _, n := range implOrder {
+		if _, ok := available[n]; ok {
+			avail = append(avail, n)
+		}
+	}
 	blob["available"] = avail
 	blob["skipped"] = skipped
 	cj := map[string]caseJSON{}

@@ -51,6 +51,8 @@ type Adapter struct {
 	Script         []string `json:"script"`
 	Version        []string `json:"version"`
 	Repl           []string `json:"repl"`
+	MatrixScript   []string `json:"matrix_script"`
+	QuotedEval     bool     `json:"quoted_eval"`
 	HushWritesFile bool     `json:"hush_writes_file"`
 	Status         string   `json:"status"`
 	Kernel         string   `json:"kernel"` // default, or the one SHEN_KERNEL selected
@@ -167,18 +169,21 @@ const kernelEnv = "SHEN_KERNEL"
 // run it is returned unchanged with an error, so it is skipped rather than
 // compared as something it is not.
 func selectKernel(ad Adapter, want string) (Adapter, error) {
-	if want == "" || ad.Kernel == "" || want == ad.Kernel || ad.Kernel == "bounded-"+want+"-subset" {
+	keys := make([]string, 0, len(ad.Kernels))
+	for key := range ad.Kernels {
+		keys = append(keys, key)
+	}
+	switch kernelAction(ad.Kernel, keys, want) {
+	case "keep":
 		return ad, nil
+	case "unsupported":
+		sort.Strings(keys)
+		return ad, &unsupportedKernelError{want, append([]string{ad.Kernel}, keys...)}
+	case "merge":
+	default:
+		return ad, errors.New("invalid kernel action")
 	}
-	ov, ok := ad.Kernels[want]
-	if !ok {
-		supported := []string{ad.Kernel}
-		for k := range ad.Kernels {
-			supported = append(supported, k)
-		}
-		sort.Strings(supported[1:])
-		return ad, &unsupportedKernelError{want, supported}
-	}
+	ov := ad.Kernels[want]
 	// Decoding into the adapter merges nested objects such as install.
 	if err := json.Unmarshal(ov, &ad); err != nil {
 		return ad, err
@@ -205,14 +210,7 @@ func (e *unsupportedKernelError) Error() string {
 
 // platformKey maps GOOS to the sys.platform keys used in os_overrides.
 func platformKey() string {
-	switch runtime.GOOS {
-	case "windows":
-		return "win32"
-	case "darwin":
-		return "darwin"
-	default:
-		return "linux"
-	}
+	return registryPlatform(runtime.GOOS)
 }
 
 // resolveBin finds a port's launcher: $ENV override, then first existing
@@ -220,32 +218,26 @@ func platformKey() string {
 // `shen` on PATH is a final fallback for LuaRocks installs outside /usr/local.
 // On Windows, extensionless candidates also match shen.exe/.cmd/.bat.
 func (a *Adapters) resolveBin(name string, cfg Adapter) string {
-	if cfg.Env != "" {
-		if v := os.Getenv(cfg.Env); v != "" {
-			if hit := findExecutablePath(v); hit != "" {
-				abs, _ := filepath.Abs(hit)
-				return abs
+	plan := launcherPlan(name, os.Getenv(cfg.Env), cfg.DefaultPaths)
+	for len(plan) > 0 {
+		source, candidate := plan[0], plan[1]
+		plan = plan[2:]
+		if source == "probe" {
+			hit, err := exec.LookPath(candidate)
+			if err != nil {
+				continue
 			}
+			port := runInvocation([]string{hit, "-e", "(port)"}, 15*time.Second, false, "")
+			if port.Rc != 0 || port.Timeout || port.Truncated || normalize(port.Out, nil) != "shen-lua" || (cfg.Kernel != "" && !launcherKernelMatches(cfg, hit)) {
+				continue
+			}
+			candidate = hit
+		} else if source == "registry" && !filepath.IsAbs(candidate) {
+			candidate = filepath.Join(a.baseDir, candidate)
 		}
-	}
-	for _, p := range cfg.DefaultPaths {
-		cand := p
-		if !filepath.IsAbs(cand) {
-			cand = filepath.Join(a.baseDir, cand)
-		}
-		if hit := findExecutablePath(cand); hit != "" {
+		if hit := findExecutablePath(candidate); hit != "" {
 			abs, _ := filepath.Abs(hit)
 			return abs
-		}
-	}
-	if name == "shen-lua" {
-		if hit, err := exec.LookPath("shen"); err == nil {
-			port := runInvocation([]string{hit, "-e", "(port)"}, 15*time.Second, false, "")
-			if port.Rc == 0 && !port.Timeout && normalize(port.Out, nil) == "shen-lua" &&
-				(cfg.Kernel == "" || launcherKernelMatches(cfg, hit)) {
-				abs, _ := filepath.Abs(hit)
-				return abs
-			}
 		}
 	}
 	return ""
@@ -272,13 +264,9 @@ func (a *Adapters) discover(restrict map[string]bool) (map[string]Impl, map[stri
 		}
 		bin := a.resolveBin(name, cfg)
 		if bin == "" {
-			env := cfg.Env
-			if env == "" {
-				env = "?"
-			}
-			skipped[name] = fmt.Sprintf("launcher not found (set $%s or build it)", env)
+			skipped[name] = missingLauncher(cfg.Env)
 		} else {
-			available[name] = Impl{Name: name, Cfg: cfg, Bin: bin}
+			available[name] = resolvedImpl(name, cfg, bin)
 		}
 	}
 	return available, skipped
@@ -297,5 +285,17 @@ func (a *Adapters) resolveOne(name string) (Impl, error) {
 	if bin == "" {
 		return Impl{}, fmt.Errorf("%s is not available; prefer: bifrost env %s -- bifrost <command>", name, name)
 	}
-	return Impl{Name: name, Cfg: cfg, Bin: bin}, nil
+	return resolvedImpl(name, cfg, bin), nil
+}
+
+// The Wasm CLI imports TypeScript. Resolve its own dependency independent
+// of the caller's PATH and the cwd used for a matrix case.
+func resolvedImpl(name string, cfg Adapter, bin string) Impl {
+	if name == "shen-wasm" && len(cfg.Launcher) == 0 && filepath.Base(bin) == "shen-wasm-cli.mjs" {
+		cli := filepath.Join(filepath.Dir(filepath.Dir(bin)), "node_modules", "tsx", "dist", "cli.mjs")
+		if fileNonEmpty(cli) {
+			cfg.Launcher = []string{"node", cli, "--stack-size=4000"}
+		}
+	}
+	return Impl{Name: name, Cfg: cfg, Bin: bin}
 }

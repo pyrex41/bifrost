@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-//go:embed thorn-audit.shen
+//go:embed shen/prove/thorn-audit.shen
 var thornAudit []byte
 
 func cmdProve(args []string, a *Adapters) int {
@@ -22,7 +22,7 @@ func cmdProve(args []string, a *Adapters) int {
 	compare := fs.Bool("compare", false, "check each query and proof against stock THORN")
 	target := fs.String("compile", "", "build a standalone closed solver at a new path")
 	shake := fs.Bool("yggdrasil", false, "export user KLambda before solving")
-	if fs.Parse(reorderArgs(args, "compile")) != nil || fs.NArg() != 1 || (*compare && *target != "") {
+	if fs.Parse(proofReorderArgs(args, "compile")) != nil || fs.NArg() != 1 || (*compare && *target != "") {
 		fmt.Fprintln(os.Stderr, "usage: bifrost prove PROBLEM.shen [--optimize] [--compare | --compile FILE] [--yggdrasil]")
 		return 2
 	}

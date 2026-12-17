@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 const projectPin = ".bifrost-impl"
@@ -21,18 +23,9 @@ func userConfigDir() string {
 
 // userConfigDirFor is the parameterised core (tested on any OS).
 func userConfigDirFor(goos string, getenv func(string) string, home string) string {
-	if goos == "windows" {
-		base := getenv("APPDATA")
-		if base == "" {
-			base = filepath.Join(home, "AppData", "Roaming")
-		}
-		return filepath.Join(base, "bifrost")
-	}
-	base := getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		base = filepath.Join(home, ".config")
-	}
-	return filepath.Join(base, "bifrost")
+	paths := shenStrings([]string{getenv("APPDATA"), getenv("XDG_CONFIG_HOME"), home})
+	parts := stringList(shenCall("bf.config-parts", kl.MakeString(goos), paths))
+	return filepath.Join(parts...)
 }
 
 func globalPinPath() string { return filepath.Join(userConfigDir(), "impl") }
@@ -48,22 +41,23 @@ func readPin(path string) string {
 // resolveActiveImpl: --impl override > ./.bifrost-impl > global pin > default
 // (shen-cl if present, else first available in implOrder). Returns (name, source).
 func resolveActiveImpl(a *Adapters, override string) (string, string) {
-	if override != "" {
-		return override, "--impl"
-	}
 	cwd, _ := os.Getwd()
-	if p := readPin(filepath.Join(cwd, projectPin)); p != "" {
-		return p, projectPin
-	}
-	if p := readPin(globalPinPath()); p != "" {
-		return p, globalPinPath()
-	}
-	for _, n := range a.names() {
-		if _, err := a.resolveOne(n); err == nil {
-			return n, "default"
+	project, global := "", ""
+	if override == "" {
+		project = readPin(filepath.Join(cwd, projectPin))
+		if project == "" {
+			global = readPin(globalPinPath())
 		}
 	}
-	return "", "default"
+	name, source := shenActiveImpl(override, project, global, a.names())
+	if source == "override" {
+		source = "--impl"
+	} else if source == "project" {
+		source = projectPin
+	} else if source == "global" {
+		source = globalPinPath()
+	}
+	return name, source
 }
 
 // Standard launcher banners (extension-launcher.kl's version-string) put the
@@ -112,31 +106,28 @@ func probeKernelVersion(impl Impl) string {
 
 // cmdLaunch implements run / eval / repl.
 func cmdLaunch(verb string, rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost " + verb)
-	impl := fs.String("impl", "", "port to use (overrides pin/default)")
-	raw := fs.Bool("raw", false, "print launcher output verbatim (skip normalisation)")
-	var expr string
-	var file string
-	if verb == "eval" {
-		fs.StringVar(&expr, "e", "", "expression to evaluate")
-		fs.StringVar(&expr, "expr", "", "expression to evaluate")
-	}
-	if err := fs.Parse(reorderArgs(rest, "impl", "e", "expr")); err != nil {
+	options, positional, parsed := commandFlags("bifrost "+verb, rest)
+	if !parsed {
 		return 2
 	}
+	impl := options["impl"]
+	raw := options["raw"] == "true"
+	var file string
+	expr := options["expr"]
+
 	if verb == "run" {
-		if fs.NArg() < 1 {
+		if len(positional) < 1 {
 			fmt.Fprintln(os.Stderr, "bifrost run: need a .shen file")
 			return 2
 		}
-		file = fs.Arg(0)
+		file = positional[0]
 	}
 	if verb == "eval" && expr == "" {
 		fmt.Fprintln(os.Stderr, "bifrost eval: need -e EXPR")
 		return 2
 	}
 
-	name, source := resolveActiveImpl(a, *impl)
+	name, source := resolveActiveImpl(a, impl)
 	if name == "" {
 		fmt.Fprintln(os.Stderr, "bifrost: no impl available; enter a port's Nix environment with `bifrost env <impl> -- bifrost <command>`")
 		return 2
@@ -148,18 +139,19 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	}
 
 	if verb == "repl" {
-		tmpl := im.Cfg.Repl
-		if tmpl == nil {
-			tmpl = []string{"{bin}"}
-		}
-		argv := make([]string, len(tmpl))
-		for i, t := range tmpl {
-			argv[i] = subTokens(t, map[string]string{"{bin}": im.Bin})
-		}
-		argv = launcherArgv(im.Cfg, argv)
-
+		argv := buildArgv(im, aCase{Mode: "repl-eof"}, "")
+		argv = wrapExecutable(argv)
 		fmt.Fprintf(os.Stderr, "# bifrost repl on %s (%s)\n", name, source)
-		return attached(argv)
+		cmd := exec.Command(argv[0], argv[1:]...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			if ee, ok := err.(*exec.ExitError); ok {
+				return ee.ExitCode()
+			}
+			fmt.Fprintln(os.Stderr, "bifrost: launcher error:", err)
+			return 2
+		}
+		return 0
 	}
 
 	var c aCase
@@ -171,10 +163,10 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 	}
 	r := runInvocation(buildArgv(im, c, ""), timeoutDefault, false, "")
 	out := r.Out
-	if !*raw {
-		out = normalize(im.Cfg.programOutput(c.Mode, r), nil)
+	if !raw {
+		out = normalize(r.Out, nil)
 	}
-	if !*raw && out != "" && !strings.HasSuffix(out, "\n") {
+	if out != "" && !strings.HasSuffix(out, "\n") {
 		out += "\n"
 	}
 	fmt.Print(out)
@@ -190,65 +182,48 @@ func cmdLaunch(verb string, rest []string, a *Adapters) int {
 
 // cmdImpls lists every known port: availability, kernel version, status, active.
 func cmdImpls(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost impls")
-	versions := fs.Bool("versions", false, "probe each available port's kernel version live")
-	if err := fs.Parse(reorderArgs(rest)); err != nil {
+	options, _, parsed := commandFlags("bifrost impls", rest)
+	if !parsed {
 		return 2
 	}
+	versions := options["versions"] == "true"
+
 	available, skipped := a.discover(nil)
 	active, source := resolveActiveImpl(a, "")
-	fmt.Printf("%-13s %-11s %-8s %-12s %s\n", "impl", "state", "kernel", "status", "launcher/why")
-	fmt.Println(strings.Repeat("-", 78))
+	var rows []kl.Obj
 	for _, name := range a.names() {
 		cfg, _ := a.effective(name)
-		status := cfg.Status
-		if status == "" {
-			status = "?"
+		im, installed := available[name]
+		kernel := cfg.Kernel
+		if installed && versions {
+			kernel = probeKernelVersion(im)
 		}
-		star := ""
-		if name == active {
-			star = " *"
-		}
-		if im, ok := available[name]; ok {
-			kern := cfg.Kernel
-			if kern == "" {
-				kern = "-"
-			}
-			if *versions {
-				kern = probeKernelVersion(im)
-			}
-			fmt.Printf("%-13s %-11s %-8s %-12s %s%s\n", name, "installed", kern, status, im.Bin, star)
-		} else {
-			fmt.Printf("%-13s %-11s %-8s %-12s %s\n", name, "missing", "-", status, skipped[name])
-		}
+		rows = append(rows, shenStrings([]string{name, kernel, cfg.Status, im.Bin, skipped[name]}))
 	}
-	fmt.Println(strings.Repeat("-", 78))
-	suffix := ""
-	if *versions {
-		suffix = "  [--versions probed live]"
-	}
-	fmt.Printf("active impl: %s (%s)%s\n", active, source, suffix)
+	lines := shenCall("bf.impl-table", kl.MakeString(active), kl.MakeString(source), controllerBool(versions), listObjects(rows))
+	fmt.Println(strings.Join(stringList(lines), "\n"))
 	return 0
 }
 
 // cmdUse sets the active port (global, or --project pin).
 func cmdUse(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost use")
-	project := fs.Bool("project", false, "pin in ./"+projectPin+" instead of the global default")
-	if err := fs.Parse(reorderArgs(rest)); err != nil {
+	options, positional, parsed := commandFlags("bifrost use", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 1 {
+	project := options["project"] == "true"
+
+	if len(positional) < 1 {
 		fmt.Fprintln(os.Stderr, "bifrost use: need an impl name")
 		return 2
 	}
-	name := fs.Arg(0)
+	name := positional[0]
 	if !a.has(name) {
 		fmt.Fprintf(os.Stderr, "bifrost: unknown impl %q (known: %s)\n", name, strings.Join(a.names(), ", "))
 		return 2
 	}
 	var path string
-	if *project {
+	if project {
 		cwd, _ := os.Getwd()
 		path = filepath.Join(cwd, projectPin)
 	} else {
@@ -263,34 +238,6 @@ func cmdUse(rest []string, a *Adapters) int {
 	cfg, _ := a.effective(name)
 	if a.resolveBin(name, cfg) == "" {
 		fmt.Fprintf(os.Stderr, "note: %s is not installed yet — `bifrost install %s`\n", name, name)
-	}
-	return 0
-}
-
-// Native arguments are opaque, including flags, empty strings and "--".
-func cmdExec(a *Adapters, name string, args []string) int {
-	im, err := a.resolveOne(name)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "bifrost:", err)
-		return 2
-	}
-	return attached(append(launcherArgv(im.Cfg, []string{im.Bin}), args...))
-}
-
-func attached(argv []string) int {
-	if len(argv) == 0 || argv[0] == "" {
-		fmt.Fprintln(os.Stderr, "bifrost: empty launcher")
-		return 2
-	}
-	argv = wrapExecutable(argv)
-	cmd := exec.Command(argv[0], argv[1:]...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-	if err := cmd.Run(); err != nil {
-		if ee, ok := err.(*exec.ExitError); ok {
-			return ee.ExitCode()
-		}
-		fmt.Fprintln(os.Stderr, "bifrost: launcher error:", err)
-		return 2
 	}
 	return 0
 }

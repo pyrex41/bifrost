@@ -482,6 +482,8 @@
     ],
     "eval":   ["{bin}", "eval", "{expr}"],
     "script": ["{bin}", "run", "{file}"],
+    "quoted_eval": true,
+    "matrix_script": ["{bin}", "eval", "(do (shen.for-each (/. Y (eval-kl (shen.shen->kl Y))) (read-file {literal})) bifrost.end)"],
     "repl":   ["{bin}", "repl"],
     "hush_writes_file": true,
     "status": "experimental",

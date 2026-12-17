@@ -1,13 +1,15 @@
 package main
 
 import (
-	"encoding/hex"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/pyrex41/shen-go/kl"
 )
 
 // runStep runs one install/build step with inherited stdio. A bare command
@@ -55,30 +57,43 @@ func launcherKernelMatches(cfg Adapter, bin string) bool {
 // A first boot can compile the kernel.
 const kernelProbeTimeout = 3 * time.Minute
 
-// mustCheckKernel reports whether install verifies the launcher's kernel. A
-// launcher built from an earlier release must not count as installed. The
-// bounded target has no eval to ask.
-func mustCheckKernel(cfg Adapter) bool {
-	return cfg.Kernel != "" && !strings.HasPrefix(cfg.Kernel, "bounded-")
+func installDecision(result kl.Obj) int {
+	fields := kl.ListToSlice(result)
+	if msg := kl.GetString(fields[2]); msg != "" {
+		fmt.Fprintln(os.Stderr, msg)
+	}
+	if msg := kl.GetString(fields[1]); msg != "" {
+		fmt.Println(msg)
+	}
+	return int(kl.GetNumber(fields[0]))
+}
+
+func installMatches(cfg Adapter, name, method, bin string, verify bool) bool {
+	if bin == "" {
+		return false
+	}
+	check := shenCall("bf.check-install", kl.MakeString(cfg.Kernel), kl.MakeString(name), kl.MakeString(method), controllerBool(verify))
+	return check == kl.False || launcherKernelMatches(cfg, bin)
 }
 
 // cmdInstall installs a port via a legacy mutable backend. Reproducible use
 // should prefer cmdEnv and the port-owned Nix flakes.
 func cmdInstall(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost install")
-	method := fs.String("method", "", "override install method (brew/npm/luarocks/git-build)")
-	git := fs.String("git", "", "git remote to build from (git-build; for forks)")
-	ref := fs.String("ref", "", "git branch/tag to build (git-build)")
-	force := fs.Bool("force", false, "reinstall even if present; allow experimental")
-	if err := fs.Parse(reorderArgs(rest, "method", "git", "ref")); err != nil {
+	options, positional, parsed := commandFlags("bifrost install", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 1 {
+	method := options["method"]
+	git := options["git"]
+	ref := options["ref"]
+	force := options["force"] == "true"
+
+	if len(positional) < 1 {
 		fmt.Fprintln(os.Stderr, "bifrost install: need an impl name")
 		return 2
 	}
 	fmt.Fprintln(os.Stderr, "bifrost: note: mutable install backends are a fallback; prefer `bifrost env PORT -- COMMAND`")
-	name := fs.Arg(0)
+	name := positional[0]
 	if !a.has(name) {
 		fmt.Fprintf(os.Stderr, "bifrost: unknown impl %q (known: %s)\n", name, strings.Join(a.names(), ", "))
 		return 2
@@ -88,194 +103,118 @@ func cmdInstall(rest []string, a *Adapters) int {
 		fmt.Fprintf(os.Stderr, "bifrost: %s: %v\n", name, err)
 		return 2
 	}
-	if existing := a.resolveBin(name, cfg); existing != "" && !*force {
-		current := !mustCheckKernel(cfg) || launcherKernelMatches(cfg, existing)
-		if current {
-			fmt.Printf("%s is already installed (%s). Use --force to reinstall.\n", name, existing)
-			return 0
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: existing %s launcher at %s is not kernel %s; installing one\n", name, existing, cfg.Kernel)
-	}
-	if cfg.Status == "experimental" && !*force {
-		fmt.Fprintf(os.Stderr, "bifrost: %s is experimental and may not boot. Re-run with --force to try anyway.\n", name)
-		return 2
+	existing := a.resolveBin(name, cfg)
+	current := !force && installMatches(cfg, name, "", existing, true)
+	port, kernel := kl.MakeString(name), kl.MakeString(cfg.Kernel)
+	code := installDecision(shenCall("bf.begin-install", port, kernel, kl.MakeString(cfg.Status), controllerBool(force), kl.MakeString(existing), controllerBool(current)))
+	if code != -1 {
+		return code
 	}
 	spec := cfg.Install
 	if spec == nil {
 		spec = &InstallSpec{}
 	}
-	meth := *method
-	if meth == "" {
-		meth = spec.Method
-	}
-	if meth == "" {
-		env := cfg.Env
-		if env == "" {
-			env = "BIFROST_?"
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: no install method known for %s. Build it manually and point $%s at the launcher.\n", name, env)
-		return 2
-	}
-	// The adapter's `needs` list describes its DEFAULT method; when --method
-	// overrides it, precheck the chosen backend's own tool instead.
-	needs := spec.Needs
-	if meth != spec.Method {
-		needs = map[string][]string{
-			"brew": {"brew"}, "npm": {"npm"}, "luarocks": {"luarocks"}, "git-build": {"git"},
-		}[meth]
-	}
-	for _, tool := range needs {
+	plan := installPlan(name, method, spec)
+	fields := kl.ListToSlice(plan)
+	meth := kl.GetString(fields[0])
+	lookup := kl.MakeNative(func(c *kl.ControlFlow) {
+		tool := kl.GetString(c.Get(1))
+		missing := ""
 		if _, err := exec.LookPath(tool); err != nil {
-			fmt.Fprintf(os.Stderr, "bifrost: %s needs %q on PATH to install via %s. Install %q first.\n", name, tool, meth, tool)
-			return 2
+			missing = strconv.Quote(tool)
 		}
+		c.Return(kl.MakeString(missing))
+	}, 1)
+	code = installDecision(shenCall("bf.check-backend", port, kl.MakeString(cfg.Env), plan, kl.MakeString(strconv.Quote(meth)), lookup))
+	if code != -1 {
+		return code
 	}
-
-	fmt.Printf("installing %s via %s ...\n", name, meth)
-	ok := false
-	pkg := spec.Package
-	if pkg == "" {
-		pkg = name
+	var ok bool
+	if meth == "git-build" {
+		ok = installGitBuild(name, cfg, spec, git, ref)
+	} else {
+		ok = runStep(stringList(fields[2]), "", nil)
 	}
-	switch meth {
-	case "brew":
-		ok = runStep([]string{"brew", "install", pkg}, "", nil)
-	case "npm":
-		ok = runStep([]string{"npm", "install", "-g", pkg}, "", nil)
-	case "luarocks":
-		argv := []string{"luarocks"}
-		if spec.LuaVersion != "" {
-			argv = append(argv, "--lua-version="+spec.LuaVersion)
-		}
-		argv = append(argv, "install", pkg)
-		if spec.Version != "" {
-			argv = append(argv, spec.Version)
-		}
-		ok = runStep(argv, "", nil)
-	case "git-build":
-		ok = installGitBuild(name, cfg, spec, *git, *ref)
-	default:
-		fmt.Fprintf(os.Stderr, "bifrost: unknown install method %q\n", meth)
-		return 2
+	installed := ""
+	if ok {
+		installed = a.resolveBin(name, cfg)
 	}
-	if !ok {
-		fmt.Fprintf(os.Stderr, "bifrost: install of %s failed.\n", name)
-		return 1
-	}
-	installed := a.resolveBin(name, cfg)
-	if installed == "" {
-		env := cfg.Env
-		if env == "" {
-			env = "BIFROST_?"
-		}
-		fmt.Fprintf(os.Stderr, "bifrost: %s installed but launcher still not found; set $%s to its path.\n", name, env)
-		return 1
-	}
-	held := meth == "git-build" || name == "shen-lua" || os.Getenv(kernelEnv) != ""
-	if held && mustCheckKernel(cfg) && !launcherKernelMatches(cfg, installed) {
-		fmt.Fprintf(os.Stderr, "bifrost: %s installed at %s but does not report kernel %s; set $%s to the current launcher.\n", name, installed, cfg.Kernel, cfg.Env)
-		return 1
-	}
-	fmt.Printf("installed %s -> %s\n", name, installed)
-	return 0
+	matches := installMatches(cfg, name, meth, installed, os.Getenv(kernelEnv) != "")
+	return installDecision(shenCall("bf.finish-install", port, kl.MakeString(cfg.Env), kernel, controllerBool(ok), kl.MakeString(installed), controllerBool(matches)))
 }
 
 // installGitBuild clones (if absent) the port repo and runs its build recipe.
 // Remote/ref overridable for forks via --git/--ref or $BIFROST_<IMPL>_GIT/_REF.
 func installGitBuild(name string, cfg Adapter, spec *InstallSpec, git, ref string) bool {
 	envKey := strings.ToUpper(cfg.Env)
-	if git == "" {
-		git = os.Getenv(envKey + "_GIT")
+	prefer := func(flag, key, def string) string {
+		return kl.GetString(shenCall("bf.prefer", kl.MakeString(flag), kl.MakeString(os.Getenv(envKey+key)), kl.MakeString(def)))
 	}
-	if git == "" {
-		git = spec.Git
+	git, ref = prefer(git, "_GIT", spec.Git), prefer(ref, "_REF", spec.Ref)
+	repoDir := ""
+	if cfg.Build != nil {
+		repoDir = cfg.Build.Cwd
 	}
-	if ref == "" {
-		ref = os.Getenv(envKey + "_REF")
-	}
-	if ref == "" {
-		ref = spec.Ref
-	}
-	if cfg.Build == nil || cfg.Build.Cwd == "" {
-		fmt.Fprintf(os.Stderr, "bifrost: %s has no git-build recipe in adapters.json\n", name)
-		return false
-	}
-	repoDir := cfg.Build.Cwd
 	_, statErr := os.Stat(filepath.Join(repoDir, ".git"))
 	existed := statErr == nil
-	if !existed {
-		if git == "" {
-			fmt.Fprintf(os.Stderr, "bifrost: %s not cloned at %s and no git remote known (pass --git URL or set %s_GIT)\n", name, repoDir, envKey)
-			return false
-		}
-		if !runStep([]string{"git", "clone", git, repoDir}, "", nil) {
-			return false
-		}
-	}
-	if ref != "" {
-		// A clone made before the pinned tag existed does not have it yet:
-		// fetch before the checkout so moving a pin in adapters.json works on
-		// an existing sibling checkout, not only on a fresh clone.
-		if existed && !runStep([]string{"git", "-C", repoDir, "fetch", "--tags", "--quiet", "origin"}, "", nil) {
-			return false
-		}
-		// A pinned commit may be absent from the checkout's origin: the pin is
-		// in another repository (shen-cl's kernels), or only on a pull request.
-		if isCommitID(ref) && git != "" && !hasCommit(repoDir, ref) &&
-			!runStep([]string{"git", "-C", repoDir, "fetch", "--quiet", git, ref}, "", nil) {
-			return false
-		}
-		if !runStep([]string{"git", "-C", repoDir, "checkout", ref}, "", nil) {
-			return false
-		}
+	problem := shenCall("bf.git-problem", kl.MakeString(name), kl.MakeString(envKey), kl.MakeString(repoDir), kl.MakeString(git), kl.MakeString(ref), controllerBool(existed))
+	if message := kl.GetString(problem); message != "" {
+		fmt.Fprintln(os.Stderr, message)
+		return false
 	}
 	steps := cfg.Build.Steps
 	if len(steps) == 0 {
 		steps = [][]string{cfg.Build.Argv}
 	}
-	for _, step := range steps {
-		argv := make([]string, len(step))
-		for i, x := range step {
-			argv[i] = subTokens(x, map[string]string{"{out}": cfg.Build.Out})
-		}
-		if !runStep(argv, repoDir, nil) {
-			return false
-		}
+	commands := make([]kl.Obj, len(steps))
+	for i, argv := range steps {
+		commands[i] = shenStrings(argv)
 	}
-	return true
+	plan := shenCall("bf.git-plan", kl.MakeString(repoDir), kl.MakeString(git), kl.MakeString(ref), controllerBool(existed), kl.MakeString(cfg.Build.Out), listObjects(commands))
+	return runRecipe(plan)
 }
 
-// isCommitID reports whether ref is a full commit ID rather than a name.
+// Only subprocess operations can run here. The controller holds the VM
+// lock, so launcher discovery and version probes run outside this callback.
+func runRecipe(plan kl.Obj) bool {
+	io := kl.MakeNative(func(c *kl.ControlFlow) {
+		fields := kl.ListToSlice(c.Get(1))
+		argv := stringList(fields[2])
+		switch kl.GetSymbol(fields[0]) {
+		case "guard":
+			c.Return(controllerBool(exec.Command(argv[0], argv[1:]...).Run() == nil))
+		case "run":
+			c.Return(controllerBool(runStep(argv, kl.GetString(fields[1]), nil)))
+		default:
+			panic("unknown recipe operation")
+		}
+	}, 1)
+	return shenCall("bf.run-recipe", plan, io) == kl.True
+}
+
 func isCommitID(ref string) bool {
-	if len(ref) != 40 {
-		return false
-	}
-	_, err := hex.DecodeString(ref)
-	return err == nil
-}
-
-func hasCommit(repoDir, id string) bool {
-	return exec.Command("git", "-C", repoDir, "cat-file", "-e", id+"^{commit}").Run() == nil
+	return shenCall("bf.commit-id", kl.MakeString(ref), kl.MakeNumber(0)) == kl.True
 }
 
 // cmdBuild delegates to the Yggdrasil CLI to shake and build an artifact.
 func cmdBuild(rest []string, a *Adapters) int {
-	fs := newFlagSet("bifrost build")
-	target := fs.String("target", "", "yggdrasil target (lisp/lua/go/rust/js/julia)")
-	run := fs.Bool("run", false, "run the artifact after building")
-	if err := fs.Parse(reorderArgs(rest, "target")); err != nil {
+	options, positional, parsed := commandFlags("bifrost build", rest)
+	if !parsed {
 		return 2
 	}
-	if fs.NArg() < 2 || *target == "" {
+	target := options["target"]
+	run := options["run"] == "true"
+
+	if len(positional) < 2 || target == "" {
 		fmt.Fprintln(os.Stderr, "usage: bifrost build FILE OUTDIR --target T [--run]")
 		return 2
 	}
-	file, outdir := fs.Arg(0), fs.Arg(1)
+	file, outdir := positional[0], positional[1]
 	sub := "build"
-	if *run {
+	if run {
 		sub = "run"
 	}
-	args := []string{sub, file, outdir, "--target", *target}
+	args := []string{sub, file, outdir, "--target", target}
 
 	if cli := resolveYggdrasil(); cli != nil {
 		return runForeground(append(cli, args...), "")

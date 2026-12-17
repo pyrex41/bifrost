@@ -4,3 +4,6 @@ programs/eof-*.txt -text
 
 # The skills are embedded and installed byte for byte: keep them LF everywhere.
 skills/** text eol=lf
+
+# Preserve the compiler form separators byte for byte.
+shen/generated/*.kl -text whitespace=-blank-at-eof
