@@ -1,0 +1,146 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func releaseFixture(t *testing.T, extra string) (string, string) {
+	t.Helper()
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	tw := tar.NewWriter(gz)
+	for _, name := range []string{"VERSION", extra} {
+		if name == "" {
+			continue
+		}
+		if err := tw.WriteHeader(&tar.Header{Name: "ShenOSKernel-44.0/" + name, Size: 4, Mode: 0644}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write([]byte("44.0")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gz.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "release.tar.gz")
+	if err := os.WriteFile(file, b.Bytes(), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return file, fmt.Sprintf("%x", sha256.Sum256(b.Bytes()))
+}
+
+func TestUpgradeArchive(t *testing.T) {
+	for _, extra := range []string{"sources/sys.shen", "../escape", ".git/config", "VERSION"} {
+		file, digest := releaseFixture(t, extra)
+		_, err := acquireKernel(context.Background(), "44.0", digest, file, t.TempDir())
+		if (err == nil) != (extra == "sources/sys.shen") {
+			t.Fatalf("%s: %v", extra, err)
+		}
+		if _, err = acquireKernel(context.Background(), "44.0", strings.Repeat("0", 64), file, t.TempDir()); err == nil {
+			t.Fatal("accepted wrong digest")
+		}
+	}
+}
+
+// A real local Git remote and a recording gh stand-in. No GitHub requests.
+func TestUpgradeFlow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX fixture")
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git unavailable")
+	}
+	dir := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(dir, "gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("TRACE_PATH", filepath.Join(dir, "pr"))
+	write := func(name, content string) {
+		p := filepath.Join(dir, name)
+		if e := os.MkdirAll(filepath.Dir(p), 0755); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(p, []byte(content), 0755); e != nil {
+			t.Fatal(e)
+		}
+	}
+	write("gh", `#!/bin/sh
+case "$1" in
+ repo) echo main ;;
+ pr) echo "$@" >> "$TRACE_PATH" ;;
+ *) exit 1 ;;
+esac
+`)
+	write("compose", `#!/bin/sh
+if [ "$1" = "--version" ]; then echo 'shen-compose 0.4.0'; exit; fi
+while [ "$#" -gt 0 ]; do
+ case "$1" in
+ --output) echo probe > "$2/sys.shen"; exit ;;
+ --review-against) exit ;;
+ esac
+ shift
+done
+exit 1
+`)
+	t.Setenv("COMPOSE", filepath.Join(dir, "compose"))
+	write("port/bifrost-port.json", `{"schema":1,"name":"fixture","groups":[{"source":"sources","files":["sys.shen"],"layers":["layer"]}]}`)
+	write("port/baseline/VERSION", "43.9")
+	write("port/bifrost-upgrade.json", `{"previous":"baseline","stage":["sh","-c","cp $BIFROST_KERNEL/VERSION next"],"build":["test","-f","next"],"certify":["sh","-c","exit $RESULT"],"probe":["sh","-c","echo BIFROST-PASS fixture $ACTUAL"],"paths":["next"]}`)
+	git := func(args ...string) string {
+		out, e := commandOutput(context.Background(), dir, append([]string{"git"}, args...)...)
+		if e != nil {
+			t.Fatalf("%v: %v", args, e)
+		}
+		return out
+	}
+	git("config", "--global", "user.email", "fixture@example.invalid")
+	git("config", "--global", "user.name", "Fixture")
+	git("init", "-q", "-b", "main", "port")
+	git("-C", "port", "add", ".")
+	git("-C", "port", "commit", "-qm", "baseline")
+	git("clone", "-q", "--bare", "port", "remote")
+	remote := "https://github.com/fixture/example.git"
+	git("config", "--global", "url."+filepath.Join(dir, "remote")+".insteadOf", remote)
+	git("-C", "port", "remote", "add", "origin", remote)
+	file, digest := releaseFixture(t, "sources/sys.shen")
+	for i, tc := range []struct {
+		result, actual   string
+		publish, success bool
+	}{
+		{"1", "44.0", true, false}, {"0", "43.9", true, false}, {"0", "44.0", false, true}, {"0", "44.0", true, true},
+	} {
+		t.Setenv("RESULT", tc.result)
+		t.Setenv("ACTUAL", tc.actual)
+		args := []string{"44.0", "--all", "--root", dir, "--execute", "--archive", file, "--sha256", digest, "--out", filepath.Join(dir, fmt.Sprint(i))}
+		if tc.publish {
+			args = append(args, "--pr")
+		}
+		if (kernelUpgrade(args) == 0) != tc.success {
+			t.Fatalf("case %d", i)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, "pr"))
+		pushed := git("--git-dir=remote", "branch", "--list", "bifrost/kernel-44.0") != ""
+		if pushed != (tc.publish && tc.success) || strings.Contains(string(got), "--repo fixture/example --base main --head bifrost/kernel-44.0") != pushed {
+			t.Fatalf("case %d: %q pushed=%v", i, got, pushed)
+		}
+		if git("-C", "port", "status", "--porcelain") != "" {
+			t.Fatal("modified input checkout")
+		}
+	}
+}

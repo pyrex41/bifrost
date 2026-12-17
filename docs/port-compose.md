@@ -96,3 +96,80 @@ For Shen/JIT v0.20, copy the [example manifest](../examples/port-compose/shen-ji
 to a scratch checkout of the port. It describes the launcher followed by
 the thirteen kernel inputs in Makefile order. This example exercises source
 generation only. Shen/JIT's own build still drives compilation.
+
+## Automated kernel upgrades
+
+Use the standard Go CLI from this checkout and shen-compose 0.4.0.
+Start with a trusted release SHA-256 and a new output directory outside
+the repositories. The CLI fetches the versioned ShenOSKernel archive from
+Shen-Language/shen-sources. Supply `--archive FILE.tar.gz` for offline use.
+Both modes verify the digest, archive entries and extracted VERSION.
+
+To review all profiles directly under a parent directory with the same baseline
+
+```sh
+bifrost kernel upgrade 43.9 --sha256 "$SHA256" --out review-439 \
+  --previous kernels/43.7 --root ports --all
+```
+
+This runs review, composition and byte comparison. Group ports with different
+baselines separately or omit --previous to use each upgrade profile's previous
+directory. Ports missing a baseline or build integration report a blocked
+step when it is needed. Other ports continue. Any blocked port makes the
+overall command fail.
+
+### Native build opt-in
+
+A port can add a separate `bifrost-upgrade.json` beside its composition
+profile. For example, the Shen/Go adapter uses
+
+```json
+{
+  "previous": "kernel/43.7",
+  "stage": ["python3", "scripts/stage-kernel.py"],
+  "build": ["make", "upgrade-build"],
+  "certify": ["make", "test-all"],
+  "probe": ["./shen", "script"],
+  "paths": ["kernel", "kl", "cmd/shen"]
+}
+```
+
+Use --execute only on trusted repositories. It runs programs from the
+checked-out port with your environment and permissions. A fresh local Git
+clone isolates changes but does not sandbox commands. Start with clean,
+committed inputs. Each clone lives under OUT/ports. The commands run there
+as argument arrays with SHEN_KERNEL (version), BIFROST_KERNEL (verified
+tree), BIFROST_SHA256 and BIFROST_COMPOSED (the port's output directory).
+Treat shared inputs as read-only. Keep changes unstaged and declare the
+paths to include. Ignore temporary build artifacts in the port.
+
+After certification, Bifrost checks the composition again and passes the
+single generated .shen file to the probe. The exact success line must include
+the profile name and requested version. Bifrost stages the changes and
+rejects unexpected paths. Inspect them with git diff --cached.
+
+For Shen/Go, set the two expected assertion totals after reviewing the release.
+These example values apply only to 43.9.
+
+```sh
+export SHEN_SUITE_COUNTS="159 244"
+bifrost kernel upgrade 43.9 --sha256 "$SHA256" --execute \
+  --out candidate-439 ports/shen-go
+git -C candidate-439/ports/shen-go diff --cached --stat
+```
+
+### Opening pull requests
+
+To run the gates and publish passing ports, repeat with --execute --pr
+and a fresh output directory. A mixed run can open PRs for passing ports
+even when others fail. Git uses the operator's configured identity and
+push credentials. The gh CLI resolves the default branch and creates the
+PR with its own current authentication. Verify the intended account with
+`gh auth status`. No credentials go in the manifests.
+
+The checkout must match the current GitHub default branch. This implementation
+requires direct push access to a github.com origin using HTTPS or git@github.com
+SSH syntax. It pushes bifrost/kernel-VERSION without force. There is no
+automatic fork, merge, tag or release. If PR creation fails after the push,
+the branch remains available for recovery. Use the retained candidate clone
+to inspect the commit before retrying PR creation.

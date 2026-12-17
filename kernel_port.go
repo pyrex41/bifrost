@@ -29,7 +29,10 @@ type portProfile struct {
 }
 
 func kernelPort(args []string) int {
-	const usage = "usage: bifrost kernel review|compose|check --kernel DIR [--previous DIR] [--out DIR] [--shared DIR] PORT..."
+	if len(args) > 0 && args[0] == "upgrade" {
+		return kernelUpgrade(args[1:])
+	}
+	const usage = "usage: bifrost kernel review|compose|check --kernel DIR [--previous DIR] [--out DIR] [--shared DIR] PORT...\n       bifrost kernel upgrade VERSION --sha256 HEX --out NEW [--all | PORT...]"
 	if len(args) == 0 || (args[0] != "review" && args[0] != "compose" && args[0] != "check") {
 		fmt.Fprintln(os.Stderr, usage)
 		return 2
@@ -238,6 +241,10 @@ func (r probeRunner) run(ctx context.Context, name, path string) error {
 	marker := "BIFROST-PASS " + name + " " + r.version
 	cmd := exec.CommandContext(ctx, r.exe, append(r.args, path)...)
 	cmd.Stderr = os.Stderr
+	return checkProbe(cmd, marker)
+}
+
+func checkProbe(cmd *exec.Cmd, marker string) error {
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

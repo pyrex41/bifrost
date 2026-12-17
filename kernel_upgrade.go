@@ -1,0 +1,327 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+)
+
+type upgradeConfig struct {
+	Previous                            string
+	Stage, Build, Certify, Probe, Paths []string
+}
+type upgradeOptions struct {
+	version, sha, archive, root, out, shared, previous, tool, kernel string
+	all, execute, pr                                                 bool
+}
+
+var kernelNumber = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`)
+
+func kernelUpgrade(args []string) int {
+	var o upgradeOptions
+	fs := flag.NewFlagSet("upgrade", flag.ContinueOnError)
+	fs.StringVar(&o.sha, "sha256", "", "trusted ShenOSKernel archive SHA-256 (required)")
+	fs.StringVar(&o.archive, "archive", "", "use a local tar.gz instead of downloading")
+	fs.StringVar(&o.out, "out", "", "new directory for workspaces and outputs (required)")
+	fs.StringVar(&o.shared, "shared", "", "shared layers")
+	fs.StringVar(&o.previous, "previous", "", "baseline override for single baseline runs")
+	fs.BoolVar(&o.all, "all", false, "discover profiles in immediate children of --root")
+	fs.StringVar(&o.root, "root", ".", "trusted port parent")
+	fs.BoolVar(&o.execute, "execute", false, "run trusted port upgrade commands in isolated clones")
+	fs.BoolVar(&o.pr, "pr", false, "push passing changes and open pull requests (requires --execute)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: bifrost kernel upgrade VERSION --sha256 HEX --out NEW [--all | PORT...]")
+		fs.PrintDefaults()
+	}
+	if len(args) > 0 && (args[0] == "--help" || args[0] == "-h") {
+		fs.Usage()
+		return 0
+	}
+	if len(args) == 0 || !kernelNumber.MatchString(args[0]) {
+		fs.Usage()
+		return 2
+	}
+	o.version = args[0]
+	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if o.out == "" || o.all == (fs.NArg() != 0) || o.pr && !o.execute {
+		fs.Usage()
+		return 2
+	}
+	if err := o.run(fs.Args()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func (o *upgradeOptions) run(ports []string) error {
+	if o.all {
+		dirs, err := os.ReadDir(o.root)
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			if !d.IsDir() {
+				continue
+			}
+			root := filepath.Join(o.root, d.Name())
+			if _, e := os.Stat(filepath.Join(root, "bifrost-port.json")); e == nil {
+				ports = append(ports, root)
+			} else if !os.IsNotExist(e) {
+				return e
+			}
+		}
+	}
+	if len(ports) == 0 {
+		return errors.New("no port profiles found")
+	}
+	var err error
+	o.out, err = filepath.Abs(o.out)
+	if err != nil {
+		return err
+	}
+	o.tool = os.Getenv("COMPOSE")
+	if o.tool == "" {
+		o.tool = "shen-compose"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Hour)
+	defer cancel()
+	if v, e := exec.CommandContext(ctx, o.tool, "--version").Output(); e != nil || strings.TrimSpace(string(v)) != "shen-compose 0.4.0" {
+		return errors.New("require shen-compose 0.4.0")
+	}
+	o.sha = strings.ToLower(o.sha)
+	if err = os.Mkdir(o.out, 0755); err != nil {
+		return err
+	}
+	o.kernel, err = acquireKernel(ctx, o.version, o.sha, o.archive, o.out)
+	if err != nil {
+		return err
+	}
+	var failures []error
+	seen := map[string]bool{}
+	for _, port := range ports {
+		name := filepath.Base(port)
+		if name == "." || name == ".." {
+			abs, e := filepath.Abs(port)
+			if e != nil {
+				return e
+			}
+			name = filepath.Base(abs)
+		}
+		if !portName(name) || seen[name] {
+			return fmt.Errorf("invalid or duplicate checkout %q", name)
+		}
+		seen[name] = true
+		sub, stop := context.WithTimeout(ctx, 45*time.Minute)
+		e := o.port(sub, port, filepath.Join(o.out, "ports", name))
+		stop()
+		if e != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", port, e))
+			fmt.Println(port, "BLOCKED", e)
+		}
+	}
+	return errors.Join(failures...)
+}
+
+func commandOutput(ctx context.Context, dir string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Dir = dir
+	cmd.Stderr = os.Stderr
+	data, err := cmd.Output()
+	return strings.TrimSpace(string(data)), err
+}
+
+func (o upgradeOptions) port(ctx context.Context, root, work string) error {
+	var cfg upgradeConfig
+	var p portProfile
+	dir := root
+	if o.execute {
+		if top, err := commandOutput(ctx, root, "git", "rev-parse", "--show-prefix"); err != nil || top != "" {
+			return errors.New("expected port Git root")
+		}
+		if state, err := commandOutput(ctx, root, "git", "status", "--porcelain"); err != nil || state != "" {
+			return errors.New("require clean committed port sources")
+		}
+		if _, err := commandOutput(ctx, "", "git", "clone", "--quiet", "--no-hardlinks", "--", root, work); err != nil {
+			return err
+		}
+		dir = work
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "bifrost-port.json"))
+	if err != nil {
+		return err
+	}
+	if err = json.Unmarshal(data, &p); err != nil {
+		return err
+	}
+	data, err = os.ReadFile(filepath.Join(dir, "bifrost-upgrade.json"))
+	enabled := err == nil
+	if enabled {
+		dec := json.NewDecoder(strings.NewReader(string(data)))
+		dec.DisallowUnknownFields()
+		if err = dec.Decode(&cfg); err != nil {
+			return err
+		}
+		if !json.Valid(data) {
+			return errors.New("invalid upgrade manifest")
+		}
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	old := o.previous
+	if old == "" && filepath.IsLocal(cfg.Previous) {
+		old = filepath.Join(dir, cfg.Previous)
+	}
+	out := filepath.Join(o.out, "composed")
+	compose := func(mode string) error {
+		return composePort(ctx, mode, o.tool, dir, o.kernel, old, out, o.shared, map[string]bool{}, probeRunner{})
+	}
+	if old != "" {
+		if _, err = os.Stat(filepath.Join(old, "VERSION")); err != nil {
+			return err
+		}
+		if err = compose("review"); err != nil {
+			return err
+		}
+	}
+	if err = compose("compose"); err != nil {
+		return err
+	}
+	if err = compose("check"); err != nil {
+		return err
+	}
+	if old == "" {
+		return errors.New("composed only, need previous kernel for review")
+	}
+	if !o.execute {
+		fmt.Println(root, "REVIEWED (build skipped)")
+		return nil
+	}
+	if !enabled {
+		return errors.New("reviewed only, missing bifrost-upgrade.json")
+	}
+	if len(cfg.Probe) == 0 || len(cfg.Paths) == 0 || len(cfg.Stage) == 0 || len(cfg.Build) == 0 || len(cfg.Certify) == 0 {
+		return errors.New("incomplete upgrade commands")
+	}
+	for _, path := range cfg.Paths {
+		if !filepath.IsLocal(path) || filepath.Clean(path) == "." {
+			return errors.New("invalid upgrade path")
+		}
+	}
+	composed := filepath.Join(out, p.Name)
+	entries, err := os.ReadDir(composed)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 1 || filepath.Ext(entries[0].Name()) != ".shen" {
+		return errors.New("expected one runnable probe")
+	}
+	env := []string{"SHEN_KERNEL=" + o.version, "BIFROST_KERNEL=" + o.kernel, "BIFROST_SHA256=" + o.sha, "BIFROST_COMPOSED=" + composed}
+	run := func(args []string, probe bool) error {
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Dir = work
+		cmd.Env = append(cmd.Environ(), env...)
+		cmd.Stderr = os.Stderr
+		if probe {
+			return checkProbe(cmd, "BIFROST-PASS "+p.Name+" "+o.version)
+		}
+		cmd.Stdout = os.Stdout
+		return cmd.Run()
+	}
+	for _, step := range []struct {
+		name string
+		args []string
+	}{{"stage", cfg.Stage}, {"build", cfg.Build}, {"certify", cfg.Certify}} {
+		fmt.Println(root, step.name)
+		if err = run(step.args, false); err != nil {
+			return fmt.Errorf("%s failed: %w", step.name, err)
+		}
+	}
+	if err = compose("check"); err != nil {
+		return err
+	}
+	if err = run(append(cfg.Probe, filepath.Join(composed, entries[0].Name())), true); err != nil {
+		return err
+	}
+	if _, err = commandOutput(ctx, work, "git", "diff", "--cached", "--quiet"); err != nil {
+		return errors.New("port commands must leave changes unstaged")
+	}
+	if _, err = commandOutput(ctx, work, append([]string{"git", "--literal-pathspecs", "add", "--"}, cfg.Paths...)...); err != nil {
+		return err
+	}
+	files, err := commandOutput(ctx, work, "git", "diff", "--cached", "--name-only")
+	if err != nil {
+		return err
+	}
+	if files == "" {
+		return errors.New("no upgrade changes staged")
+	}
+	if dirty, e := commandOutput(ctx, work, "git", "status", "--porcelain", "--untracked-files=all"); e != nil || strings.Contains("\n"+dirty, "\n?? ") {
+		return errors.New("unexpected untracked outputs")
+	}
+	if _, err = commandOutput(ctx, work, "git", "diff", "--exit-code", "--quiet"); err != nil {
+		return errors.New("unstaged tracked changes")
+	}
+	fmt.Println(root, "QUALIFIED", work)
+	if !o.pr {
+		return nil
+	}
+	return o.publish(ctx, root, work)
+}
+
+// Use the caller's Git transport for the branch and gh for the PR.
+// Publish only a checkout based exactly on the remote default branch.
+func (o upgradeOptions) publish(ctx context.Context, root, work string) error {
+	remote, err := commandOutput(ctx, root, "git", "config", "--get", "remote.origin.url")
+	if err != nil {
+		return err
+	}
+	if pushURL, e := commandOutput(ctx, root, "git", "config", "--get-all", "remote.origin.pushurl"); e == nil && pushURL != remote {
+		return errors.New("separate push URL not supported")
+	}
+	match := regexp.MustCompile(`^(?:https://github.com/|git@github.com:)([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)$`).FindStringSubmatch(remote)
+	if match == nil {
+		return errors.New("require a github.com origin without embedded credentials")
+	}
+	repo := strings.TrimSuffix(match[1], ".git")
+	base, err := commandOutput(ctx, root, "gh", "repo", "view", repo, "--json", "defaultBranchRef", "--jq", ".defaultBranchRef.name")
+	if err != nil || base == "" {
+		return errors.New("cannot resolve GitHub default branch with local gh")
+	}
+	head, err := commandOutput(ctx, work, "git", "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	refs, err := commandOutput(ctx, root, "git", "ls-remote", "origin", "refs/heads/"+base)
+	if err != nil || !strings.HasPrefix(refs, head+"\t") {
+		return errors.New("checkout must match current origin default branch")
+	}
+	branch := "bifrost/kernel-" + o.version
+	title := "Add ShenOSKernel " + o.version
+	if _, err = commandOutput(ctx, work, "git", "commit", "-m", title); err != nil {
+		return err
+	}
+	if _, err = commandOutput(ctx, work, "git", "push", remote, "HEAD:refs/heads/"+branch); err != nil {
+		return err
+	}
+	body := fmt.Sprintf("Bifrost reviewed and composed the kernel sources, ran the port build and certification commands, and verified the runtime probe for %s.\n\nArchive SHA-256: %s", o.version, o.sha)
+	url, err := commandOutput(ctx, root, "gh", "pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", title, "--body", body)
+	if err != nil {
+		return fmt.Errorf("pushed %s but gh pr create failed: %w", branch, err)
+	}
+	fmt.Println(url)
+	return nil
+}
