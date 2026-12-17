@@ -455,6 +455,12 @@
     "status": "production",
     "kernel": "43.7",
     "kernels": {
+      "43.9": {
+        "env": "BIFROST_SHEN_JIT_439",
+        "default_paths": ["../shen-jit-thorn/build/shen-jit"],
+        "build": {"cwd": "../shen-jit-thorn", "steps": [["make", "deps"], ["make", "thorn-image"]], "out": "build/shen-jit"},
+        "install": {"git": "https://github.com/pyrex41/shen-jit.git", "ref": "89245d7c142a5aafe8936a26a09f31a190b32760"}
+      },
       "43.4": {"install": {"ref": "246e4f9046ae6fdcfee6eb071827577c350ae7c5"}}
     },
     "install": {
@@ -469,6 +475,8 @@
   },
   "shen-wasm": {
     "env": "BIFROST_SHEN_WASM",
+    "local_launcher": "../node_modules/.bin/tsx",
+    "script_footer": "loaded",
     "default_paths": [
       "../shen-wasm/scripts/shen-wasm-cli.mjs"
     ],

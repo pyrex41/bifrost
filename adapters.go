@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,9 +42,11 @@ type InstallSpec struct {
 // {bin}/{expr}/{file} placeholders. A null `version` (shen-lua) unmarshals to
 // nil, signalling the (version) eval fallback.
 type Adapter struct {
+	ScriptFooter   string   `json:"script_footer"`
 	Env            string   `json:"env"`
 	DefaultPaths   []string `json:"default_paths"`
 	Launcher       []string `json:"launcher"`
+	LocalLauncher  string   `json:"local_launcher"`
 	Eval           []string `json:"eval"`
 	Script         []string `json:"script"`
 	Version        []string `json:"version"`
@@ -78,24 +81,26 @@ type Impl struct {
 
 // findAdaptersBytes resolves the adapters config: $BIFROST_ADAPTERS ->
 // ./adapters.json -> embedded default. Returns (bytes, baseDir).
-func findAdaptersBytes() ([]byte, string) {
+func findAdaptersBytes() ([]byte, string, error) {
 	if env := os.Getenv("BIFROST_ADAPTERS"); env != "" {
-		if b, err := os.ReadFile(env); err == nil {
-			abs, _ := filepath.Abs(env)
-			return b, filepath.Dir(abs)
-		}
+		b, err := os.ReadFile(env)
+		abs, _ := filepath.Abs(env)
+		return b, filepath.Dir(abs), err
 	}
 	cwd, _ := os.Getwd()
 	cwdCfg := filepath.Join(cwd, "adapters.json")
 	if b, err := os.ReadFile(cwdCfg); err == nil {
-		return b, cwd
+		return b, cwd, nil
 	}
-	return embeddedAdapters, cwd
+	return embeddedAdapters, cwd, nil
 }
 
 // loadAdapters parses the registry, dropping "_"-prefixed comment keys.
 func loadAdapters() (*Adapters, error) {
-	b, base := findAdaptersBytes()
+	b, base, err := findAdaptersBytes()
+	if err != nil {
+		return nil, err
+	}
 	var rawMap map[string]json.RawMessage
 	if err := json.Unmarshal(b, &rawMap); err != nil {
 		return nil, fmt.Errorf("parsing adapters.json: %w", err)
@@ -111,14 +116,24 @@ func loadAdapters() (*Adapters, error) {
 
 func (a *Adapters) has(name string) bool { _, ok := a.raw[name]; return ok }
 
-func (a *Adapters) names() []string {
-	var ns []string
+func (a *Adapters) names() []string { return orderedNames(a.raw) }
+
+// Preserve the published order, then include locally configured ports.
+func orderedNames[T any](ports map[string]T) []string {
+	var names []string
 	for _, n := range implOrder {
-		if a.has(n) {
-			ns = append(ns, n)
+		if _, ok := ports[n]; ok {
+			names = append(names, n)
 		}
 	}
-	return ns
+	start := len(names)
+	for name := range ports {
+		if !slices.Contains(implOrder, name) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names[start:])
+	return names
 }
 
 // effective parses an adapter and shallow-merges its os_overrides for the
@@ -129,6 +144,9 @@ func (a *Adapters) effective(name string) (Adapter, error) {
 
 // effectiveForPlatform is the platform-parameterised core (tested on any OS).
 func (a *Adapters) effectiveForPlatform(name, platform string) (Adapter, error) {
+	return a.effectiveForKernel(name, platform, os.Getenv(kernelEnv))
+}
+func (a *Adapters) effectiveForKernel(name, platform, want string) (Adapter, error) {
 	var ad Adapter
 	if err := json.Unmarshal(a.raw[name], &ad); err != nil {
 		return ad, err
@@ -140,7 +158,7 @@ func (a *Adapters) effectiveForPlatform(name, platform string) (Adapter, error) 
 			return ad, err
 		}
 	}
-	return selectKernel(ad, os.Getenv(kernelEnv))
+	return selectKernel(ad, want)
 }
 
 // kernelEnv chooses a kernel for every adapter. The ports' own builds and
