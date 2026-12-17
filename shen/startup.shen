@@ -10,6 +10,7 @@
   ["install" | _] -> install
   ["build" | _] -> build
   ["bench" | _] -> bench
+  ["prove" | _] -> prove
   _ -> matrix)
 
 (define bf.after-prefix

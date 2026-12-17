@@ -33,6 +33,8 @@ func run(args []string) int {
 		}
 		verb, rest := args[0], args[1:]
 		switch action {
+		case "prove":
+			return cmdProve(rest, a)
 		case "launch":
 			return cmdLaunch(verb, rest, a)
 		case "impls":

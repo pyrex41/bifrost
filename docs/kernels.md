@@ -5,7 +5,7 @@ already supported stay. The general-purpose default remains 43.7.
 
 | kernel | adapters |
 |---|---|
-| 43.9 | Shen/JIT THORN PR 28 only |
+| 43.9 | Shen/JIT via shen-thorn v0.1.0 and Shen/Lua |
 | 43.7 (default) | every adapter |
 | 43.4 | every adapter |
 
@@ -24,7 +24,7 @@ SHEN_KERNEL=43.4 bifrost install shen-go --force
 ```
 
 For the ordinary 43.9 launcher use `BIFROST_SHEN_JIT_439` or the sibling
-`shen-jit-thorn/build/shen-jit`. The [prove command](../README.md#thorn-proofs)
+`shen-thorn/.deps/jit/shen-jit`. The [prove command](../README.md#thorn-proofs)
 selects the prepared 43.9 image independently of the matrix kernel.
 
 An adapter without the selected kernel is skipped, with the reason.

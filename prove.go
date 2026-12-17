@@ -18,7 +18,7 @@ var thornAudit []byte
 
 func cmdProve(args []string, a *Adapters) int {
 	fs := newFlagSet("bifrost prove")
-	cache := fs.Bool("optimize", false, "enable PR 28's per-query failure cache")
+	cache := fs.Bool("optimize", false, "enable THORN's per-query failure cache")
 	compare := fs.Bool("compare", false, "check each query and proof against stock THORN")
 	target := fs.String("compile", "", "build a standalone closed solver at a new path")
 	shake := fs.Bool("yggdrasil", false, "export user KLambda before solving")
@@ -30,7 +30,7 @@ func cmdProve(args []string, a *Adapters) int {
 	if root == "" {
 		cfg, err := a.effectiveForKernel("shen-jit", platformKey(), "43.9")
 		if err != nil || cfg.Build == nil || cfg.Build.Cwd == "" {
-			fmt.Fprintln(os.Stderr, "bifrost: set BIFROST_THORN_DIR to the PR 28 checkout")
+			fmt.Fprintln(os.Stderr, "bifrost: set BIFROST_THORN_DIR to a built shen-thorn checkout")
 			return 2
 		}
 		root = cfg.Build.Cwd
@@ -70,10 +70,25 @@ func prove(root, source, target string, cache, compare, shake bool) error {
 	if err != nil {
 		return err
 	}
-	prover := filepath.Join(root, "build", "shen-jit-thorn")
+	prover := filepath.Join(root, "build", "prover")
+	stlib := filepath.Join(root, ".deps", "jit", "shen-jit-stlib")
+	setup := filepath.Join(root, "tests", "thorn-setup.shen")
+	compiler := []string{filepath.Join(root, "build", "shen-thorn"), "compile", "--closed"}
+	// Keep explicit BIFROST_THORN_DIR overrides for the original PR 28 layout.
+	legacy := filepath.Join(root, "build", "shen-jit-thorn")
+	if _, err := os.Stat(legacy); err == nil {
+		if _, err := os.Stat(prover); os.IsNotExist(err) {
+			prover = legacy
+			stlib = filepath.Join(root, "build", "shen-jit-stlib")
+			if _, err := os.Stat(setup); os.IsNotExist(err) {
+				setup = filepath.Join(root, "tools", "thorn-setup.shen")
+			}
+			compiler = []string{prover, "script", filepath.Join(root, "tools", "thorn-compile.shen"), "--closed"}
+		}
+	}
 	ver, err := thornRun(root, prover, "eval", "-e", "(version)")
 	if err != nil {
-		return fmt.Errorf("build PR 28 with make deps and make thorn-image in %s: %w", root, err)
+		return fmt.Errorf("run make in the shen-thorn checkout at %s: %w", root, err)
 	}
 	if strings.Trim(strings.TrimSpace(ver), "\"") != "43.9" {
 		return fmt.Errorf("expected THORN kernel 43.9, got %q", ver)
@@ -118,11 +133,15 @@ func prove(root, source, target string, cache, compare, shake bool) error {
 		if _, err := os.Lstat(dest); !os.IsNotExist(err) {
 			return fmt.Errorf("choose a new executable path: %s", dest)
 		}
-		args := []string{prover, "script", filepath.Join(root, "tools", "thorn-compile.shen"), "--closed"}
+		args := compiler
 		if cache {
 			args = append(args, "--cache")
 		}
-		if _, err := thornRun(work, append(args, input, dest)...); err != nil {
+		args = append(args, input)
+		if prover != legacy {
+			args = append(args, "-o")
+		}
+		if _, err := thornRun(work, append(args, dest)...); err != nil {
 			return err
 		}
 		if f, err := os.Stat(dest); err != nil || !f.Mode().IsRegular() || f.Size() == 0 {
@@ -159,7 +178,7 @@ func prove(root, source, target string, cache, compare, shake bool) error {
 				return err
 			}
 		}
-		ref, err := thornRun(stock, filepath.Join(root, "build", "shen-jit-stlib"), "eval", "-l", filepath.Join(root, "tools", "thorn-setup.shen"), "-l", audit, "-l", src)
+		ref, err := thornRun(stock, stlib, "eval", "-l", setup, "-l", audit, "-l", src)
 		if err != nil {
 			return err
 		}
@@ -234,7 +253,7 @@ func thornRecords(text string) []string {
 	return rows
 }
 
-// PR 28 generates fresh c/f/x names. Permit only one consistent offset per
+// THORN generates fresh c/f/x names. Permit only one consistent offset per
 // prefix and require exact bytes if the source can introduce similar names.
 var ambiguousNames = regexp.MustCompile(`[cfx][0-9]|\b(intern|concat|gensym|load)\b`)
 var generatedName = regexp.MustCompile(`\b[cfx][0-9]+\b`)

@@ -98,12 +98,19 @@ check it, then pass its native image commands.
 
 ## THORN proofs
 
-Use a trusted, self-contained problem with one database and trailing
-`(<-kb Goal)` queries. The optional [PR 28](https://github.com/tizoc/shen-jit/pull/28)
-adapter uses kernel 43.9. From the Bifrost root, install the pinned checkout
-once with `SHEN_KERNEL=43.9 bifrost install shen-jit`. For an existing
-checkout, set `BIFROST_THORN_DIR` to its absolute path and run `make deps`
-then `make thorn-image` there.
+With the Go launcher, use a trusted, self-contained problem with one database and trailing
+`(<-kb Goal)` queries. Bifrost uses [shen-thorn v0.1.0](https://github.com/pyrex41/shen-thorn/releases/tag/v0.1.0)
+with kernel 43.9 on Apple silicon and Linux x86-64 or arm64.
+From the Bifrost root, install it once and try Schubert’s Steamroller.
+
+```sh
+SHEN_KERNEL=43.9 bifrost install shen-jit
+bifrost prove ../shen-thorn/.deps/kernel/lib/thorn/Problems/schubert.shen --compare
+```
+
+If you already built shen-thorn with `make`, set `BIFROST_THORN_DIR` to
+the checkout’s absolute path instead. A built Shen/JIT PR 28 checkout
+also works with this override.
 
 ```sh
 bifrost prove problem.shen
@@ -113,10 +120,13 @@ bifrost prove problem.shen --optimize --compile ./solve
 ./solve
 ```
 
+For `--yggdrasil`, choose a Yggdrasil build that lists 43.9 in
+`yggdrasil kernels`. Set `BIFROST_YGGDRASIL_BIN` to its path.
+
 The default runs the prepared prover. `--optimize` enables its per-query
 failure cache. Each successful run prints a fresh directory with one
 proof per query. An unproved goal returns a nonzero exit code even when
-stock agrees. As in the PR audit, the launcher records separate proof files
+stock agrees. The launcher records separate proof files
 and propagates search errors. Relative file access runs in a scratch directory.
 
 `--compare` checks inference counts, equality settings, unproved goals and
