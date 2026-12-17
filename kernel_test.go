@@ -19,7 +19,13 @@ func TestEveryAdapterStillSupports434(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range a.names() {
-		for _, want := range []string{"", "43.4", "43.7"} {
+		versions := []string{"", "43.4", "43.7"}
+		defaultKernel := "43.7"
+		if name == "shen-lua" {
+			defaultKernel = "43.9"
+			versions = append(versions, "43.8", "43.9")
+		}
+		for _, want := range versions {
 			if name == "shen-wasm" && want == "43.4" {
 				continue
 			}
@@ -31,7 +37,7 @@ func TestEveryAdapterStillSupports434(t *testing.T) {
 			}
 			expect := want
 			if expect == "" {
-				expect = "43.7"
+				expect = defaultKernel
 			}
 			if name == "shen-joy" {
 				expect = "bounded-" + expect + "-subset"

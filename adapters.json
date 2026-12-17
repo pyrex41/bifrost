@@ -218,8 +218,8 @@
     "repl":    ["{bin}", "-q"],
     "hush_writes_file": false,
     "status": "production",
-    "kernel": "43.7",
-    "kernels": {"43.4": {}},
+    "kernel": "43.9",
+    "kernels": {"43.4": {}, "43.7": {}, "43.8": {}},
     "build": {
       "cwd": "../shen-lua",
       "argv": ["bin/shen", "-e", "(version)"],
@@ -228,13 +228,13 @@
     "install": {
       "method": "git-build",
       "git": "https://github.com/pyrex41/shen-lua",
-      "ref": "2c8c5dcea682ecee464000acb48e777fbfa07d1d",
+      "ref": "bc5b0f2222b053b805b56f540f7a36621ed2b6df",
       "package": "shen",
       "version": "0.11.0-1",
       "lua_version": "5.1",
       "needs": ["git", "luajit"]
     },
-    "_install_note": "git-build pins release v0.14.0 by its commit: ShenOSKernel 43.7 by default, 43.4 with SHEN_KERNEL=43.4, chosen at run time; bin/shen needs LuaJIT. The retained LuaRocks package/version describes the historical 0.11.0 rock, which is on neither kernel. Use git-build; a future rock publication is separate work.",
+    "_install_note": "git-build pins release v0.15.4 by its commit: ShenOSKernel 43.9 by default, 43.4, 43.7 or 43.8 with SHEN_KERNEL, chosen at run time; bin/shen needs LuaJIT. The retained LuaRocks package/version describes the historical 0.11.0 rock, which is on neither kernel. Use git-build; a future rock publication is separate work.",
     "_version_note": "shen-lua has no --version flag; Bifrost falls back to eval of (version)."
   },
 
