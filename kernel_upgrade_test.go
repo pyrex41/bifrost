@@ -143,4 +143,15 @@ exit 1
 			t.Fatal("modified input checkout")
 		}
 	}
+	// A repeat of an exact release still exercises the probe, without a push.
+	write("port/bifrost-upgrade.json", fmt.Sprintf(`{"baseline":"44.0","digest":"%s","stage":["sh","-ec","test -s \"$BIFROST_ARCHIVE\""],"build":["true"],"certify":["true"],"probe_file":"sys.shen","probe":["sh","-c","echo BIFROST-PASS fixture $ACTUAL"],"paths":["bifrost-port.json"]}`, digest))
+	git("-C", "port", "commit", "-qam", "current")
+	args := []string{"44.0", "--execute", "--pr", "--archive", file, "--sha256", digest, "--out", filepath.Join(dir, "current"), filepath.Join(dir, "port")}
+	if kernelUpgrade(args) != 0 {
+		t.Fatal("current kernel should not attempt publication")
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "pr"))
+	if strings.Count(string(got), "pr create") != 1 {
+		t.Fatalf("unexpected extra PR: %q", got)
+	}
 }

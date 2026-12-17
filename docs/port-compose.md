@@ -173,3 +173,26 @@ SSH syntax. It pushes bifrost/kernel-VERSION without force. There is no
 automatic fork, merge, tag or release. If PR creation fails after the push,
 the branch remains available for recovery. Use the retained candidate clone
 to inspect the commit before retrying PR creation.
+
+### Ports with partial source trees
+
+Ports that only vendor KLambda can replace `previous` with two fields.
+`baseline` names a release such as `43.7` and `digest` gives its trusted
+lowercase archive SHA-256. Bifrost verifies and shares one baseline per
+version and digest within a run. The operator's --previous takes precedence.
+For a disconnected run supply both --archive and --previous. The
+BIFROST_ARCHIVE environment variable points to the verified candidate
+tarball under OUT. Use it when a native build expects an archive.
+
+A profile producing multiple files must specify `probe_file`, a single
+generated .shen basename passed to the probe command. Wasm uses this
+to verify the actual evaluator input before running the rebuilt runtime.
+For an exact baseline version and digest, a clean diff after all checks
+reports CURRENT and skips publication.
+
+Set `host_only` to true for a partial implementation whose probe runs
+on a reference interpreter. Bifrost labels these checks and their PRs
+as host-only. They provide no evidence of native kernel execution.
+Joy and Inets use this mode. Set SHEN_REFERENCE to an absolute path to
+a compatible CLI built on the candidate. Each port documents any
+additional inputs, including the commit, suite totals and toolchain.

@@ -15,6 +15,9 @@ import (
 )
 
 type upgradeConfig struct {
+	HostOnly                            bool `json:"host_only"`
+	Baseline, Digest                    string
+	ProbeFile                           string `json:"probe_file"`
 	Previous                            string
 	Stage, Build, Certify, Probe, Paths []string
 }
@@ -185,6 +188,25 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	if old == "" && filepath.IsLocal(cfg.Previous) {
 		old = filepath.Join(dir, cfg.Previous)
 	}
+	current := cfg.Baseline == o.version && cfg.Digest == o.sha
+	if old == "" && current {
+		old = o.kernel
+	}
+	if old == "" && cfg.Baseline != "" {
+		if !kernelNumber.MatchString(cfg.Baseline) || len(cfg.Digest) != 64 || strings.Trim(cfg.Digest, "0123456789abcdef") != "" {
+			return errors.New("invalid pinned baseline")
+		}
+		cache := filepath.Join(o.out, "baselines", cfg.Baseline+"-"+cfg.Digest)
+		old = filepath.Join(cache, "kernel")
+		if _, e := os.Stat(old); os.IsNotExist(e) {
+			if e = os.MkdirAll(cache, 0755); e != nil {
+				return e
+			}
+			if _, e = acquireKernel(ctx, cfg.Baseline, cfg.Digest, "", cache); e != nil {
+				return fmt.Errorf("baseline: %w", e)
+			}
+		}
+	}
 	out := filepath.Join(o.out, "composed")
 	compose := func(mode string) error {
 		return composePort(ctx, mode, o.tool, dir, o.kernel, old, out, o.shared, map[string]bool{}, probeRunner{})
@@ -226,10 +248,17 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	if err != nil {
 		return err
 	}
-	if len(entries) != 1 || filepath.Ext(entries[0].Name()) != ".shen" {
+	probeFile := cfg.ProbeFile
+	if probeFile == "" && len(entries) == 1 {
+		probeFile = entries[0].Name()
+	}
+	if !portName(probeFile) || filepath.Ext(probeFile) != ".shen" {
 		return errors.New("expected one runnable probe")
 	}
-	env := []string{"SHEN_KERNEL=" + o.version, "BIFROST_KERNEL=" + o.kernel, "BIFROST_SHA256=" + o.sha, "BIFROST_COMPOSED=" + composed}
+	if _, err = os.Stat(filepath.Join(composed, probeFile)); err != nil {
+		return err
+	}
+	env := []string{"BIFROST_ARCHIVE=" + filepath.Join(o.out, "release.tar.gz"), "SHEN_KERNEL=" + o.version, "BIFROST_KERNEL=" + o.kernel, "BIFROST_SHA256=" + o.sha, "BIFROST_COMPOSED=" + composed}
 	run := func(args []string, probe bool) error {
 		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 		cmd.Dir = work
@@ -253,7 +282,7 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	if err = compose("check"); err != nil {
 		return err
 	}
-	if err = run(append(cfg.Probe, filepath.Join(composed, entries[0].Name())), true); err != nil {
+	if err = run(append(cfg.Probe, filepath.Join(composed, probeFile)), true); err != nil {
 		return err
 	}
 	if _, err = commandOutput(ctx, work, "git", "diff", "--cached", "--quiet"); err != nil {
@@ -266,25 +295,34 @@ func (o upgradeOptions) port(ctx context.Context, root, work string) error {
 	if err != nil {
 		return err
 	}
-	if files == "" {
-		return errors.New("no upgrade changes staged")
-	}
+
 	if dirty, e := commandOutput(ctx, work, "git", "status", "--porcelain", "--untracked-files=all"); e != nil || strings.Contains("\n"+dirty, "\n?? ") {
 		return errors.New("unexpected untracked outputs")
 	}
 	if _, err = commandOutput(ctx, work, "git", "diff", "--exit-code", "--quiet"); err != nil {
 		return errors.New("unstaged tracked changes")
 	}
-	fmt.Println(root, "QUALIFIED", work)
+	if files == "" {
+		if !current {
+			return errors.New("no upgrade changes staged")
+		}
+		fmt.Println(root, "CURRENT (checks passed, no PR)", work)
+		return nil
+	}
+	if cfg.HostOnly {
+		fmt.Println(root, "HOST CHECKS ONLY (native kernel unverified)", work)
+	} else {
+		fmt.Println(root, "QUALIFIED", work)
+	}
 	if !o.pr {
 		return nil
 	}
-	return o.publish(ctx, root, work)
+	return o.publish(ctx, root, work, cfg.HostOnly)
 }
 
 // Use the caller's Git transport for the branch and gh for the PR.
 // Publish only a checkout based exactly on the remote default branch.
-func (o upgradeOptions) publish(ctx context.Context, root, work string) error {
+func (o upgradeOptions) publish(ctx context.Context, root, work string, hostOnly bool) error {
 	remote, err := commandOutput(ctx, root, "git", "config", "--get", "remote.origin.url")
 	if err != nil {
 		return err
@@ -311,6 +349,9 @@ func (o upgradeOptions) publish(ctx context.Context, root, work string) error {
 	}
 	branch := "bifrost/kernel-" + o.version
 	title := "Add ShenOSKernel " + o.version
+	if hostOnly {
+		title = "Check host compatibility with ShenOSKernel " + o.version
+	}
 	if _, err = commandOutput(ctx, work, "git", "commit", "-m", title); err != nil {
 		return err
 	}
@@ -318,6 +359,9 @@ func (o upgradeOptions) publish(ctx context.Context, root, work string) error {
 		return err
 	}
 	body := fmt.Sprintf("Bifrost reviewed and composed the kernel sources, ran the port build and certification commands, and verified the runtime probe for %s.\n\nArchive SHA-256: %s", o.version, o.sha)
+	if hostOnly {
+		body = "Host-side checks only. The probe used a reference interpreter. Native kernel support is unverified. Archive SHA-256 " + o.sha
+	}
 	url, err := commandOutput(ctx, root, "gh", "pr", "create", "--repo", repo, "--base", base, "--head", branch, "--title", title, "--body", body)
 	if err != nil {
 		return fmt.Errorf("pushed %s but gh pr create failed: %w", branch, err)

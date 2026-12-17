@@ -76,6 +76,12 @@ func acquireKernel(ctx context.Context, version, sha, archive, out string) (stri
 	if err = unpackKernel(gz, tmp, version); err != nil {
 		return "", err
 	}
+	if err = file.Close(); err != nil {
+		return "", err
+	}
+	if err = os.Rename(file.Name(), filepath.Join(out, "release.tar.gz")); err != nil {
+		return "", err
+	}
 	dest := filepath.Join(out, "kernel")
 	if err = os.Rename(tmp, dest); err != nil {
 		return "", err
