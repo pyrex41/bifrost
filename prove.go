@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-//go:embed shen/thorn-audit.shen
+//go:embed shen/prove/thorn-audit.shen
 var thornAudit []byte
 
 func cmdProve(args []string, a *Adapters) int {
