@@ -33,3 +33,4 @@ __pycache__/
 /bifrost_bin
 !/shen/generated/*.kl
 /.release-posix/
+/.release-windows/
