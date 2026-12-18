@@ -548,7 +548,7 @@ func TestWasmMatrixTransport(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if subTokens("{literal}", map[string]string{"{literal}": "{bin}", "{bin}": "x"}) != "{bin}" {
+	if buildArgv(Impl{Bin: "x", Cfg: Adapter{Eval: []string{"{expr}"}}}, aCase{Mode: "eval", Expr: "{bin}"}, "")[0] != "{bin}" {
 		t.Fatal("argument data treated as a template")
 	}
 }
@@ -599,6 +599,24 @@ func TestRegistryPlatform(t *testing.T) {
 	for os, key := range map[string]string{"windows": "win32", "linux": "linux", "darwin": "darwin"} {
 		if got := registryPlatform(os); got != key {
 			t.Errorf("%s maps to %s, expected %s", os, got, key)
+		}
+	}
+}
+
+func TestLauncherNotices(t *testing.T) {
+	for _, prefix := range []string{"Picked up ", "NOTE: Picked up "} {
+		for _, key := range []string{"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"} {
+			line := prefix + key + ":"
+			for _, s := range []string{line, "  " + line + " -Dtest"} {
+				if got := normalize(s+"\n42", nil); got != "42" {
+					t.Fatalf("%q gave %q", s, got)
+				}
+			}
+			for _, s := range []string{"printed " + line, prefix + key, prefix + key + "_USER:"} {
+				if got := normalize(s, nil); got != s {
+					t.Fatalf("%q gave %q", s, got)
+				}
+			}
 		}
 	}
 }

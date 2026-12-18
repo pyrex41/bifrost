@@ -100,8 +100,10 @@
 (define bf.front-command
   Config Bin Template Case ->
     (let Prefix (bf.get Config "launcher" [])
-         Tokens (if (bf.starts Prefix Template) Template (append Prefix Template))
-         (map (/. X (if (= X "{bin}") Bin (hd (bf.argv [X] Case)))) Tokens)))
+         File (if (= "" (bf.get Case "program" "")) "" (bf.program Case))
+         Literal (if (= File "") "{literal}" (bf.quoted (bf.literal-body File)))
+         Values [Bin (bf.get Case "expr" "") File Literal]
+         (bf.expand-argv (bf.with-launcher Prefix Template) Values)))
 
 (define bf.exit
   (:process.exited 0) -> done

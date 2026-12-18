@@ -77,36 +77,8 @@ func wrapExecutableFor(argv []string, windows bool) []string {
 	return argv
 }
 
-func subTokens(tok string, subs map[string]string) string {
-	var pairs []string
-	for k, v := range subs {
-		pairs = append(pairs, k, v)
-	}
-	return strings.NewReplacer(pairs...).Replace(tok)
-}
-
-// launcherArgv applies an adapter's optional command prefix (for example
-// ["node"] for a JavaScript launcher). Templates may include the prefix for
-// backwards compatibility; in that case it is not duplicated.
 func launcherArgv(cfg Adapter, argv []string) []string {
-	if len(cfg.Launcher) == 0 {
-		return argv
-	}
-	if len(argv) >= len(cfg.Launcher) {
-		match := true
-		for i := range cfg.Launcher {
-			if argv[i] != cfg.Launcher[i] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return argv
-		}
-	}
-	out := make([]string, 0, len(cfg.Launcher)+len(argv))
-	out = append(out, cfg.Launcher...)
-	return append(out, argv...)
+	return stringList(shenCall("bf.with-launcher", shenStrings(cfg.Launcher), shenStrings(argv)))
 }
 
 // normalize strips launcher chatter so behaviour is compared, not chrome. A
@@ -128,43 +100,18 @@ func normalize(text string, extraPrefixes []string) string {
 			}
 		}
 		records = kl.Cons(listObjects([]kl.Obj{kl.MakeString(line), kl.MakeString(trimmed),
-			controllerBool(strings.HasPrefix(trimmed, "run time:")), controllerBool(isJVMOptionsNotice(trimmed)),
+			controllerBool(strings.HasPrefix(trimmed, "run time:")),
 			controllerBool(strings.HasPrefix(trimmed, "(fn ") && strings.HasSuffix(trimmed, ")")), controllerBool(extra)}), records)
 	}
-	out := kl.ListToSlice(shenCall("bf.normalize", records))
-	lines = lines[:0]
-	for _, v := range out {
-		lines = append(lines, kl.GetString(v))
-	}
-	return strings.Join(lines, "\n")
+	return strings.Join(stringList(shenCall("bf.normalize", records)), "\n")
 }
-
-// isJVMOptionsNotice matches the line a JVM writes to stderr whenever
-// JAVA_TOOL_OPTIONS, _JAVA_OPTIONS or JDK_JAVA_OPTIONS is set (agent proxies
-// and CI images set them). It is host chrome, not Shen output, so a JVM-hosted
-// port such as shen-truffle is compared without it.
-func isJVMOptionsNotice(line string) bool {
-	for _, v := range []string{"JAVA_TOOL_OPTIONS", "_JAVA_OPTIONS", "JDK_JAVA_OPTIONS"} {
-		if strings.HasPrefix(line, "Picked up "+v+":") || strings.HasPrefix(line, "NOTE: Picked up "+v+":") {
-			return true
-		}
-	}
-	return false
-}
-
-// capabilitySkipMarker is printed by a corpus program when the port does not
-// boot an optional kernel facility (e.g. the namespaces extension). Shen has
-// no portable exit primitive, so this line is the in-language equivalent of a
-// launcher exiting 3: the (impl, case) cell becomes a capability SKIP.
-const capabilitySkipMarker = "BIFROST-SKIP:"
 
 func hasCapabilitySkip(norm string) bool {
-	for _, ln := range strings.Split(norm, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(ln), capabilitySkipMarker) {
-			return true
-		}
+	lines := strings.Split(norm, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimSpace(lines[i])
 	}
-	return false
+	return shenCall("bf.skip-line", shenStrings(lines)) == kl.True
 }
 
 // maxCapture bounds what one invocation may buffer. A port whose REPL loops
@@ -260,44 +207,29 @@ type aCase struct {
 	Kernels         []string          `json:"kernels"`
 }
 
-// buildArgv builds the argv for (impl, case) per its mode.
+func optionalTemplate(xs []string) kl.Obj {
+	if xs == nil {
+		return kl.False
+	}
+	return shenStrings(xs)
+}
+
 func buildArgv(impl Impl, c aCase, programsDir string) []string {
-	subs := map[string]string{"{bin}": impl.Bin}
-	var tmpl []string
-	switch c.Mode {
-	case "eval":
-		subs["{expr}"] = c.Expr
-		tmpl = impl.Cfg.Eval
-	case "script":
+	cfg := impl.Cfg
+	file, literal := "", "{literal}"
+	if c.Mode == "script" {
 		prog := c.Program
 		if !filepath.IsAbs(prog) {
 			prog = filepath.Join(programsDir, prog)
 		}
-		abs, _ := filepath.Abs(prog)
-		subs["{file}"] = abs
-		if len(impl.Cfg.MatrixScript) > 0 {
-			subs["{literal}"] = shenLiteral(abs)
+		file, _ = filepath.Abs(prog)
+		if len(cfg.MatrixScript) > 0 {
+			literal = shenLiteral(file)
 		}
-		tmpl = impl.Cfg.Script
-	case "version":
-		tmpl = impl.Cfg.Version
-		if tmpl == nil {
-			subs["{expr}"] = "(version)"
-			tmpl = impl.Cfg.Eval
-		}
-	case "repl-eof":
-		tmpl = impl.Cfg.Repl
-		if tmpl == nil {
-			tmpl = impl.Cfg.Eval
-		}
-	default:
-		tmpl = impl.Cfg.Eval
 	}
-	out := make([]string, len(tmpl))
-	for i, t := range tmpl {
-		out[i] = subTokens(t, subs)
-	}
-	return launcherArgv(impl.Cfg, out)
+	values := shenStrings([]string{impl.Bin, c.Expr, file, literal})
+	templates := listObjects([]kl.Obj{shenStrings(cfg.Eval), shenStrings(cfg.Script), optionalTemplate(cfg.Version), optionalTemplate(cfg.Repl)})
+	return stringList(shenCall("bf.adapter-command", kl.MakeString(c.Mode), values, templates, shenStrings(cfg.Launcher)))
 }
 
 func shenLiteral(text string) string {
