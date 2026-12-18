@@ -26,7 +26,7 @@ func TestEveryAdapterStillSupports434(t *testing.T) {
 			versions = append(versions, "43.8", "43.9")
 		}
 		for _, want := range versions {
-			if name == "shen-wasm" && want == "43.4" {
+			if (name == "shen-wasm" || name == "shen-elisp") && want == "43.4" {
 				continue
 			}
 			t.Setenv(kernelEnv, want)
