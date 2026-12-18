@@ -7,6 +7,15 @@ import (
 	"testing"
 )
 
+func TestThornCommand(t *testing.T) {
+	if route([]string{"prove"}) != "prove" {
+		t.Fatal("prove must not run the test matrix")
+	}
+	if code := run([]string{"prove", "problem.shen", "--compare", "--compile", "solve"}); code != 2 {
+		t.Fatalf("expected usage error for incompatible proof options, got %d", code)
+	}
+}
+
 func TestThornKernel(t *testing.T) {
 	t.Setenv(kernelEnv, "43.9")
 	a, err := loadAdapters()
@@ -14,7 +23,7 @@ func TestThornKernel(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg, err := a.effective("shen-jit")
-	if err != nil || cfg.Kernel != "43.9" || cfg.Build == nil || cfg.Build.Cwd != "../shen-jit-thorn" || cfg.Install.Ref != "89245d7c142a5aafe8936a26a09f31a190b32760" {
+	if err != nil || cfg.Kernel != "43.9" || cfg.Build == nil || cfg.Build.Cwd != "../shen-thorn" || cfg.Install.Ref != "0c68fa33f7680db134e019736a73bd90f98f4d49" {
 		t.Fatal(cfg, err)
 	}
 	if _, err := a.effective("shen-cl"); err == nil {

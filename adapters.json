@@ -457,9 +457,9 @@
     "kernels": {
       "43.9": {
         "env": "BIFROST_SHEN_JIT_439",
-        "default_paths": ["../shen-jit-thorn/build/shen-jit"],
-        "build": {"cwd": "../shen-jit-thorn", "steps": [["make", "deps"], ["make", "thorn-image"]], "out": "build/shen-jit"},
-        "install": {"git": "https://github.com/pyrex41/shen-jit.git", "ref": "89245d7c142a5aafe8936a26a09f31a190b32760"}
+        "default_paths": ["../shen-thorn/.deps/jit/shen-jit"],
+        "build": {"cwd": "../shen-thorn", "steps": [["make"]], "out": ".deps/jit/shen-jit"},
+        "install": {"git": "https://github.com/pyrex41/shen-thorn.git", "ref": "0c68fa33f7680db134e019736a73bd90f98f4d49"}
       },
       "43.4": {"install": {"ref": "246e4f9046ae6fdcfee6eb071827577c350ae7c5"}}
     },
@@ -503,5 +503,31 @@
       "needs": ["git", "node", "npm"]
     },
     "_install_note": "git-build clones pyrex41/shen-wasm, runs `npm ci --legacy-peer-deps` + the bootstrap script with a 4 MB stack (builds build/shen-stage2.wasm). The launcher is scripts/shen-wasm-cli.mjs (requires Node 22+ with WasmGC 3.0 and tsx). Point $BIFROST_SHEN_WASM at scripts/shen-wasm-cli.mjs if needed."
+  },
+  "shen-elisp": {
+    "env": "BIFROST_SHEN_ELISP",
+    "default_paths": [
+      "../shen-elisp/bin/shen-el"
+    ],
+    "eval": ["{bin}", "eval", "-e", "{expr}"],
+    "script": ["{bin}", "script", "{file}"],
+    "version": ["{bin}", "--version"],
+    "repl": ["{bin}"],
+    "hush_writes_file": true,
+    "status": "experimental",
+    "kernel": "43.7",
+    "build": {
+      "cwd": "../shen-elisp",
+      "argv": ["make"],
+      "out": "bin/shen-el"
+    },
+    "install": {
+      "method": "git-build",
+      "package": "shen-elisp",
+      "git": "https://github.com/echawk/shen-elisp",
+      "ref": "ac82890de366e818948c4d28612953116ec21820",
+      "needs": ["git", "emacs"]
+    },
+    "_note": "Shen for Emacs Lisp (echawk/shen-elisp), tracking ShenOSKernel 43.7. The launcher bin/shen-el drives Emacs in batch mode; `make` translates klambda/ to compiled/ and byte/native-compiles. `bin/shen-el --version` reports the kernel banner. Experimental: Emacs 29.1+ required; klambda/ is checked in so a fresh clone builds with `make`."
   }
 }
